@@ -22,20 +22,23 @@ export const F = {
 };
 
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
-const beside = (a, b) => !b.crashed && !b.finished && Math.abs(b.s - a.s) < F.along && Math.abs(b.d - a.d) < F.reach;
+const beside = (a, b) => !b.crashed && !b.finished && !b.away && Math.abs(b.s - a.s) < F.along && Math.abs(b.d - a.d) < F.reach;
 const ready = a => !a.swing && !a.tired && !a.crashed && !a.finished && a.slide < .4;
 const start = (a, b, side = sideOf(a, b)) => { a.kickSide = side; a.kickAim = b ? b.s - a.s : 0; a.swing = 1e-6; a.landed = false; a.tired = F.wait; };
 
 // Riders beside you, or failing that nearby, nearest first.
-const nearest = (q, rivals) => rivals.filter(r => !r.crashed && !r.finished && Math.abs(r.s - q.s) < 5)
+const nearest = (q, rivals) => rivals.filter(r => !r.crashed && !r.finished && !r.away && Math.abs(r.s - q.s) < 5)
   .sort((a, b) => Math.hypot(a.s - q.s, a.d - q.d) - Math.hypot(b.s - q.s, b.d - q.d));
 export const target = (q, rivals) => nearest(q, rivals).find(r => beside(q, r));
 
-function hit(a, b) {
+// a's foot reaches b. True if that was the end of b's balance: the caller knocks them down.
+export function strike(a, b) {
   b.balance = Math.max(0, b.balance - F.hurt); b.sore = F.sore; b.shove = a.kickSide * F.shove; b.jolt = 1; b.joltSide = a.kickSide;
   b.v *= F.slow; b.hitBy = a; b.hitAgo = F.credit;
   a.foe = b; b.foe = a;
+  return b.balance <= 0;
 }
+export function enrage(r, by) { r.enemy = by; r.grudge = F.grudge; r.temper = Math.max(r.temper, F.temper); }
 
 // A rival with a score to settle comes to ride at your side, matching your speed as the gap closes.
 // Takes what the autopilot would do and returns what they do instead.
@@ -49,53 +52,91 @@ export function chase(r, q, input) {
   return fast > .3 ? { ...input, up: false, down: input.down || fast > 1 } : input;
 }
 
+// Everything that happens to a rider's body without anyone kicking: healing, being shoved, hitting the rail.
+function tend(a, dt) {
+  for (const k of ['tired', 'sore', 'grudge', 'hitAgo', 'mercy']) a[k] = Math.max(0, a[k] - dt);
+  a.jolt = damp(a.jolt, 0, 5, dt);
+  if (!a.sore) a.balance = Math.min(1, a.balance + F.heal * dt);
+  if (a.crashed || a.finished) { a.swing = a.load = a.kick = a.shove = a.temper = 0; a.balance = 1; a.mercy = F.mercy; return []; }
+  a.d += a.shove * dt; a.shove = damp(a.shove, 0, F.settle, dt);
+  const lo = -RAIL + .45, hi = BANK - .3; let fall = [];
+  if (a.d < lo || a.d > hi) {
+    a.d = clamp(a.d, lo, hi);
+    if (Math.abs(a.shove) > F.smash) fall = knock(a, a.d < 0 ? 'rail' : 'bank');
+    a.shove = 0;
+  }
+  return fall;
+}
+// Your button: kick whoever is beside you, or swing at thin air.
+function begin(q, others, input) {
+  if (!input.kick || !ready(q)) return;
+  const r = target(q, others) ?? nearest(q, others)[0];
+  if (r) start(q, r); else start(q, null, Math.sign(q.steer) || 1);
+}
+// A rival's temper: it rises while someone they dislike is beside them, and at 1 they lash out.
+function simmer(r, humans, rivals, dt) {
+  const at = r.grudge && humans.includes(r.enemy) ? r.enemy : humans.find(h => beside(r, h)), cross = !!at && beside(r, at) && !at.mercy;
+  if (!r.tired) r.temper = clamp(r.temper + (cross ? (r.grudge ? F.angry : r.mean) : r.grudge ? 0 : -.5) * dt, 0, 1);
+  if (r.temper >= 1 && at && ready(r) && !rivals.some(o => o.swing && o.aimed === at)) { r.temper = 0; r.aimed = at; start(r, at); }
+}
+// Moves a kick on. True at the moment the foot arrives.
+function swing(a, wind, dt) {
+  if (!a.swing) return false;
+  a.swing += dt; const t = a.swing - wind;              // knee up, leg out, hold it a moment, leg in, foot down
+  a.load = clamp(t < 0 ? a.swing / wind : (F.swing - t) / .2, 0, 1);
+  a.kick = clamp(t < 0 ? 1 + t / .07 : 1 - (t - .12) / .2, 0, 1);
+  if (a.swing >= wind + F.swing) a.swing = a.load = a.kick = 0;
+  if (a.landed || a.swing < wind) return false;
+  return a.landed = true;
+}
+const inWay = (a, list) => list.find(x => beside(a, x) && !x.mercy && sideOf(a, x) === a.kickSide);
+const ownInWay = (q, others) => nearest(q, others).find(x => beside(q, x) && sideOf(q, x) === q.kickSide);
+
+// Solo: everybody's kicks, judged on the spot.
 export function stepFight(q, rivals, input, dt) {
-  const events = [], all = [q, ...rivals];
-  for (const a of all) {
-    for (const k of ['tired', 'sore', 'grudge', 'hitAgo', 'mercy']) a[k] = Math.max(0, a[k] - dt);
-    a.jolt = damp(a.jolt, 0, 5, dt);
-    if (!a.sore) a.balance = Math.min(1, a.balance + F.heal * dt);
-    if (a.crashed || a.finished) { a.swing = a.load = a.kick = a.shove = a.temper = 0; a.balance = 1; a.mercy = F.mercy; continue; }
-    a.d += a.shove * dt; a.shove = damp(a.shove, 0, F.settle, dt);
-    const lo = -RAIL + .45, hi = BANK - .3;
-    if (a.d < lo || a.d > hi) {
-      a.d = clamp(a.d, lo, hi);
-      if (Math.abs(a.shove) > F.smash) { const fall = knock(a, a.d < 0 ? 'rail' : 'bank'); if (a === q) events.push(...fall); }
-      a.shove = 0;
+  const events = tend(q, dt); for (const r of rivals) tend(r, dt);
+  begin(q, rivals, input);
+  for (const r of rivals) simmer(r, [q], rivals, dt);
+
+  if (swing(q, F.windup, dt)) {
+    const b = ownInWay(q, rivals);
+    if (!b) { q.v *= F.whiff; events.push({ type: 'miss' }); }
+    else {
+      const floored = strike(q, b); enrage(b, q);
+      if (floored) knock(b, 'kick'); else { trick(q, F.hit); events.push({ type: 'kick', name: b.name, pts: F.hit }); }
     }
   }
-
-  if (input.kick && ready(q)) {
-    const r = target(q, rivals) ?? nearest(q, rivals)[0];
-    if (r) start(q, r); else start(q, null, Math.sign(q.steer) || 1);
-  }
-  for (const r of rivals) {
-    const cross = beside(r, q) && !q.mercy;
-    if (!r.tired) r.temper = clamp(r.temper + (cross ? (r.grudge ? F.angry : r.mean) : r.grudge ? 0 : -.5) * dt, 0, 1);
-    if (r.temper >= 1 && ready(r) && !rivals.some(o => o.swing)) { r.temper = 0; start(r, q); }
+  for (const r of rivals) if (swing(r, F.tell, dt)) {
+    if (!inWay(r, [q])) { r.v *= F.whiff; continue; }
+    if (strike(r, q)) events.push({ ...knock(q, 'kick')[0], name: r.name }); else events.push({ type: 'kicked', name: r.name });
   }
 
-  for (const a of all) if (a.swing) {
-    const wind = a === q ? F.windup : F.tell;
-    a.swing += dt; const t = a.swing - wind;            // knee up, leg out, hold it a moment, leg in, foot down
-    a.load = clamp(t < 0 ? a.swing / wind : (F.swing - t) / .2, 0, 1);
-    a.kick = clamp(t < 0 ? 1 + t / .07 : 1 - (t - .12) / .2, 0, 1);
-    if (a.swing >= wind + F.swing) a.swing = a.load = a.kick = 0;
-    if (a.landed || a.swing < wind) continue;
-    a.landed = true;                                   // the foot arrives
-    const b = (a === q ? nearest(q, rivals) : [q]).find(x => beside(a, x) && !(x === q && q.mercy) && sideOf(a, x) === a.kickSide);
-    if (!b) { a.v *= F.whiff; if (a === q) events.push({ type: 'miss' }); continue; }
-    hit(a, b);
-    if (a === q) { b.grudge = F.grudge; b.temper = Math.max(b.temper, F.temper); }
-    const floored = b.balance <= 0;
-    if (a === q && !floored) { trick(q, F.hit); events.push({ type: 'kick', name: b.name, pts: F.hit }); }
-    if (a !== q && !floored) events.push({ type: 'kicked', name: a.name });
-    if (floored) { const fall = knock(b, 'kick'); if (b === q) events.push({ ...fall[0], name: a.name }); }
-  }
-
-  for (const r of rivals) if (r.crashes > r.falls) {   // rail, car or boot: if you caused it, you get it
+  for (const r of rivals) if (r.crashes > r.falls) {    // rail, car or boot: if you caused it, you get it
     r.falls = r.crashes;
     if (r.hitBy === q && r.hitAgo && !q.finished) { q.downs++; trick(q, F.down); events.push({ type: 'down', name: r.name, pts: F.down }); }
+  }
+  return events;
+}
+
+// Shared race, on each device: your own body and kicks. A landed kick is only a claim.
+export function fightOwn(q, others, input, dt) {
+  const events = tend(q, dt);
+  begin(q, others, input);
+  if (swing(q, F.windup, dt)) {
+    const b = ownInWay(q, others);
+    if (b) events.push({ type: 'strike', id: b.id, side: q.kickSide }); else { q.v *= F.whiff; events.push({ type: 'miss' }); }
+  }
+  return events;
+}
+
+// Shared race, on the server: the rivals' bodies and kicks. The people they hit are told, not changed.
+export function fightRivals(rivals, humans, dt) {
+  const events = [];
+  for (const r of rivals) tend(r, dt);
+  for (const r of rivals) simmer(r, humans, rivals, dt);
+  for (const r of rivals) if (swing(r, F.tell, dt)) {
+    const b = inWay(r, humans.filter(h => h === r.aimed));
+    if (b) events.push({ type: 'strike', by: r.id, id: b.id, side: r.kickSide }); else r.v *= F.whiff;
   }
   return events;
 }

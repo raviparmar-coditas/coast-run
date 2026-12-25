@@ -32,7 +32,7 @@ export function newRide(track) {
     tank: 1, nitro: 0,                                  // booster: boosts in the tank, seconds left of this one
     // fighting (see fight.js). swing: seconds into a kick. load, kick, jolt: 0..1, for the pose
     swing: 0, landed: false, load: 0, kick: 0, kickSide: 1, kickAim: 0, tired: 0, balance: 1, sore: 0, shove: 0, jolt: 0, joltSide: 1,
-    grudge: 0, temper: 0, mean: 0, mercy: 0, hitBy: null, hitAgo: 0, foe: null, falls: 0, downs: 0,
+    grudge: 0, temper: 0, mean: 0, mercy: 0, hitBy: null, enemy: null, hitAgo: 0, foe: null, falls: 0, downs: 0,
   };
 }
 export const LANE_CENTRE = 1.8;
