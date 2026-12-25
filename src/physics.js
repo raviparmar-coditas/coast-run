@@ -51,7 +51,7 @@ function bank(q, events) {
 export function step(q, input, dt, track, cars = []) {
   const events = [];
   if (q.finished) {                                    // roll out
-    q.v = Math.max(0, q.v - 4.5 * dt);
+    q.v = Math.max(0, q.v - 4.5 * dt); q.nitro = q.boost = 0;
     q.psi = damp(q.psi, 0, 3, dt); q.d = damp(q.d, q.line, 1, dt);
     q.s = Math.min(track.length - 60, q.s + q.v * dt);
     q.tuck = damp(q.tuck, 0, 5, dt); q.slide = damp(q.slide, 0, 5, dt); q.lean = damp(q.lean, 0, 5, dt);

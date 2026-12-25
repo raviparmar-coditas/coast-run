@@ -16,7 +16,7 @@ export const DRAFT = { near: 1.2, far: 10, side: 1.0, fill: 1.3, boost: 1.7 };
 
 export function makeRivals(track, rand) {
   return FIELD.map((f, i) => Object.assign(newRide(track), {
-    name: NAMES[i], ...f, base: f.pace * (1 + (rand() - .5) * .08), s: track.start + 6 + i * 5, d: f.line, home: f.line, ahead: true, beaten: false,
+    name: NAMES[i], kit: i + 1, ...f, base: f.pace * (1 + (rand() - .5) * .08), s: track.start + 6 + i * 5, d: f.line, home: f.line, ahead: true, beaten: false,
   }));
 }
 
@@ -43,7 +43,10 @@ function sling(q, dt) {
 function shoulder(a, b, dt) {
   const dd = a.d - b.d;
   if (a.crashed || b.crashed || a.away || b.away || Math.abs(a.s - b.s) > 1.1 || Math.abs(dd) > .8) return 0;
-  return (dd < 0 ? -1 : 1) * (.8 - Math.abs(dd)) * Math.min(.5, 7 * dt);
+  // Two devices never quite agree where the riders are. Almost on the same spot, each could push its own rider the
+  // same way for ever, so names decide who goes left. (Solo has no ids and needs none.)
+  const left = a.id && b.id && Math.abs(dd) < .35 ? a.id < b.id : dd < 0;
+  return (left ? -1 : 1) * (.8 - Math.abs(dd)) * Math.min(.5, 7 * dt);
 }
 function bump(q, b) {
   if (q.bumpWait || q.finished) return [];

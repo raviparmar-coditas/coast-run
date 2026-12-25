@@ -63,13 +63,13 @@ Cars appear ahead of the leading rider, as in solo, and go once they are 40 m be
 
 ### Start and finish
 
-The six places on the grid are shuffled, in two columns 2.5 m apart. Riders are held still until go. A device reports its finishing time; the server accepts it if it is within 1 second of its own clock, and otherwise uses its own. The race ends when all humans have finished, or 60 seconds after the first of them. Anyone still riding is listed by distance.
+The six places on the grid are shuffled, in two rows of three, 5 m apart, so that nobody blocks another rider's camera. Riders are held still until go. A device reports its finishing time; the server accepts it if it is within 1 second of its own clock, and otherwise uses its own. The race ends when all humans have finished, or 60 seconds after the first of them. Anyone still riding is listed by distance.
 
 ## When things go wrong
 
 | What happens | What the game does |
 |---|---|
-| No word from a device for 1 second | Its rider fades and cannot be hit or kicked |
+| No word from a device for 1 second | Its rider flickers and cannot be hit or kicked |
 | It returns within 10 seconds | It carries on from where it was. A secret token, kept for that tab, proves who it is |
 | It does not return | Its rider leaves; it is listed as "left" |
 | The host leaves | The player who joined next becomes host |

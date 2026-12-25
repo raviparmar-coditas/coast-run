@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack } from '../src/track.js';
-import { newRide } from '../src/physics.js';
+import { newRide, autopilot } from '../src/physics.js';
 import { makeRivals, stepOwn, stepRivals } from '../src/race.js';
 import { F, strike } from '../src/fight.js';
 
-const track = buildTrack(), DT = 1 / 120, road = { ...track, grade: () => .05, curvature: () => 0, finish: 1e9, length: 1e9 };
+const track = buildTrack(), DT = 1 / 120, road = { ...track, grade: () => .08, curvature: () => 0, finish: 1e9, length: 1e9 };
 const idle = { steer: 0 }, of = (l, t) => l.filter(e => e.type === t);
 const rider = (id, d, v = 15) => Object.assign(newRide(track), { id, name: id, d, v });
 const own = (q, others, input, secs, cans = []) => { const seen = []; for (let i = 0; i < secs / DT; i++) seen.push(...stepOwn(q, others, input, DT, road, [], cans)); return seen; };
@@ -39,3 +39,10 @@ test('rivals leave away and finished people alone', () => {
   for (const gone of [{ away: true }, { finished: true }]) { const r = makeRivals(track, () => .5)[4], a = Object.assign(rider('ann', 0), gone); r.id = 'r4'; assert.equal(of(rivals([r], [a], 4, pin(r, a, 1.2)), 'strike').length, 0); }
 });
 test('rivals ride on when no people are left', () => { const r = makeRivals(track, () => .5)[0], was = r.s; rivals([r], [], 2); assert.ok(r.s > was + 5); });
+
+test('two riders squeezed against the hillside, on two devices, both get away', async () => {
+  const { ahead } = await import('../src/wire.js'), a = rider('p3', 6.2, 5), b = rider('p6', 6.2, 5), LATE = 12, past = { p3: [], p6: [] }; b.s = a.s + .5; a.line = b.line = 3; a.psi = b.psi = -.23;
+  const seen = x => { const h = past[x.id], old = h[Math.max(0, h.length - LATE)] ?? x; return { ...old, ...ahead(old, LATE * DT, road) }; };   // what the other device knows: a tenth of a second old, moved on
+  for (let i = 0; i < 6 / DT; i++) { const va = seen(a), vb = seen(b); for (const [q, o] of [[a, vb], [b, va]]) { stepOwn(q, [o], autopilot(q, road, [], [q, o]), DT, road, []); past[q.id].push({ ...q }); } }
+  assert.ok(a.d < 4.6 && b.d < 4.6, `still on the gravel at ${a.d.toFixed(1)} and ${b.d.toFixed(1)}`);
+});

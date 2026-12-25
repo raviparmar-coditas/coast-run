@@ -2,9 +2,10 @@
 
 A small downhill longboard race that runs in the browser (Three.js). Start it from this folder:
 
-    python3 -m http.server 5180
+    npm install        # once
+    PORT=3000 node server.js
 
-then open http://localhost:5180.
+then open http://localhost:3000. Any other static server works too, but only for solo play.
 
 | Key | Does |
 |---|---|
@@ -24,6 +25,16 @@ Tucking is fastest but turns worst, so stand up or slide for the marked bends.
 - **Combos:** slides, close passes, overtakes, kicks and knockdowns each add points to a pot and one to the multiplier (up to ×8). It pays out when you stop linking tricks for 4.5 seconds. A crash loses it.
 - **Ghost:** your fastest finished run is saved in the browser and rides with you next time.
 
+## Race friends
+
+One computer hosts, and up to six people race on their own phones and computers.
+
+1. Start the game as above and open http://localhost:3000. Choose **Race friends**, type a name, **Create a room**.
+2. Friends on the same WiFi or hotspot scan the QR code, or open the link under it.
+3. When everyone is on the list, the host presses **Start race**. Computer rivals fill the empty places.
+
+The hosting computer must stay awake. If a friend's page does not open, the network probably keeps devices apart (common in offices) or the host has a VPN on: use a phone's hotspot. Nothing goes over the internet. How it works: `docs/superpowers/specs/2026-12-25-multiplayer-design.md`.
+
 ## On a phone
 
 Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick and Boost on the right, pause at the top. The rider pushes off alone. Phones get a lighter picture (smaller shadows, less grass), and `tune()` in `src/main.js` lowers the resolution if the game runs slowly. The code is in `src/touch.js`.
@@ -39,6 +50,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick
 - `src/track.js`: the road, the land and where every prop goes. Edit `SEGMENTS` to change the course.
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
 - `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: kicks, balance and grudges (tuning numbers in `F`). `src/boost.js`: the tank and where canisters lie (`CANS`). `src/ghost.js`: recording and replaying a run.
+- `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether kicks land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
 - `src/rider.js`: poses the rider from the ride state (`POSES`).
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
@@ -50,6 +62,9 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick
 - `node --test test/fight.test.mjs`: kicking rules, and full races with fighting
 - `node --test test/server.test.mjs`: what the lab's server hands out
 - `node --test test/boost.test.mjs`: booster rules, and how much it helps over ten races
+- `node --test test/solo.test.mjs`: solo races play out exactly as recorded
+- `node --test test/net.test.mjs`: whole shared races, also over slow and broken networks (`rooms`, `shared`, `split`: the parts)
+- `node test/friends.mjs <out dir>`: three real Chromes race each other (server must be running)
 - `node test/drive.mjs`: full autopilot races, printing where and why riders crash
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot

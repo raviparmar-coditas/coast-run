@@ -394,6 +394,17 @@ export function makeCan() {
   g.add(spin, ring); return g;
 }
 
+// A name floating over a rider, the same size however far away they are.
+export function makeLabel(text, colour) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');
+  g.font = '700 52px "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = Math.min(500, g.measureText(text).width + 74);
+  g.fillStyle = 'rgba(12,9,5,.8)'; g.beginPath(); g.roundRect(256 - w / 2, 10, w, 76, 20); g.fill();
+  g.fillStyle = colour; g.beginPath(); g.arc(256 - w / 2 + 30, 48, 11, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillText(text, 272, 51, 420);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, sizeAttenuation: false, toneMapped: false })); s.material.color.setScalar(2.4); s.scale.set(.37, .069, 1);   // brighter than white: the tone curve dims it again
+  s.position.y = 2.12; s.renderOrder = 5; return s;
+}
+
 // Blue flame out of the back of the board. set(0..1) sizes it.
 export function makeFlame() {
   const g = new THREE.Group(), cone = (r, len, col, op) => { const geo = new THREE.ConeGeometry(r, len, 14, 1, true); geo.translate(0, len / 2, 0); geo.rotateX(-Math.PI / 2); return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); };

@@ -7,11 +7,13 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTrack, placeProps, clamp, damp, lerp, mulberry } from './track.js';
 import { newRide, stepTraffic, autopilot, multiplier, COMBO } from './physics.js';
-import { makeRivals, stepRace, place as placeOf } from './race.js';
+import { makeRivals, stepRace, stepOwn, place as placeOf } from './race.js';
 import { F, target } from './fight.js';
 import { B, placeCans } from './boost.js';
+import { makeNet } from './net.js';
+import { makeLobby, COLOURS } from './lobby.js';
 import { recorder, ghostAt, ghostTime, valid } from './ghost.js';
-import { buildWorld, makeCar, makeCan, makeFlame } from './world.js';
+import { buildWorld, makeCar, makeCan, makeFlame, makeLabel } from './world.js';
 import { makeRider, shirtTexture } from './rider.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
@@ -32,7 +34,7 @@ const models = Object.fromEntries((await Promise.all(names.map(load))).map((m, i
 
 performance.mark('models');
 const track = buildTrack(), world = buildWorld(scene, renderer, track, placeProps(track), models, LITE);
-const rider = makeRider(models.rider, models.board, { shirt: shirtTexture() }); scene.add(rider.root);
+let rider = makeRider(models.rider, models.board, { shirt: shirtTexture() }); scene.add(rider.root);
 const KIT = [                                  // same order as NAMES in race.js
   { shirt: shirtTexture('#a8402a', '#f0d9a8', '#8a2a1c', '#5a1c14'), colours: { helmet: 0x1c1c20, stripe: 0xe8a33a, jeans: 0x2e2a26, wheel: 0xe8a33a, skin: 0x5a3422 } },
   { shirt: shirtTexture('#2f6f7a', '#f2e6c8', '#e07a3a', '#123f48'), colours: { helmet: 0xe9e5da, stripe: 0x2f6f7a, jeans: 0x6b5a44, wheel: 0xe9e5da, skin: 0xb57f5e } },
@@ -45,7 +47,8 @@ for (const k of KIT) renderer.initTexture(k.shirt);   // upload now, not mid-rac
 for (const b of [...rivalBodies, ghostBody]) scene.add(b.root);
 renderer.compile(scene, camera);
 for (const b of [...rivalBodies, ghostBody]) b.root.visible = false;
-const canMeshes = placeCans().map(() => makeCan()), flame = makeFlame(); for (const m of canMeshes) scene.add(m); rider.board.add(flame.root);
+const canMeshes = placeCans().map(() => makeCan()), bodies = [rider, ...rivalBodies];   // by kit: yours in solo play is the first
+for (const m of canMeshes) scene.add(m); for (const b of bodies) { b.flame = makeFlame(); b.board.add(b.flame.root); }
 const audio = makeAudio();
 
 // ---------------------------------------------------------------- picture: glow, speed blur, tone
@@ -92,7 +95,7 @@ function fadeSmoke(dt) {
 const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 's', KeyF: 'k', KeyE: 'b' };
 const taps = { k: 0, b: 0 }, down = {};        // kick and boost: a press is remembered for a moment, so a quick tap is never lost
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey) return;
+  if (e.metaKey || e.ctrlKey || mode === 'room' || e.target.closest?.('input, button')) return;
   const k = MAP[e.code];
   if (k) { keys.add(k); e.preventDefault(); }
   if (e.repeat) return;
@@ -103,26 +106,33 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyR') restart();
   else if (mode === 'title') begin();
   else if (mode === 'done' && (e.code === 'Space' || e.code === 'Enter') && doneFor > .8) restart();
-  else if (e.code === 'KeyP' || e.code === 'Escape') pause(mode === 'ride');
+  else if (e.code === 'KeyP' || e.code === 'Escape') pause(shared ? !menu : mode === 'ride');
 });
 addEventListener('keyup', e => keys.delete(MAP[e.code]));
-const away = () => { keys.clear(); touch.clear(); if (!AUTO) pause(true); };
+const away = () => { keys.clear(); touch.clear(); if (!AUTO && !shared) pause(true); };
 addEventListener('blur', away); document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
 const touch = makeTouch(() => panel());
 const pressed = k => keys.has(k) || touch.has(k);
-function pause(on) { if (on ? mode === 'ride' : mode === 'paused') { mode = on ? 'paused' : 'ride'; touch.clear(); panel(); } }
+function pause(on) {
+  if (shared) { if (mode === 'ride') { menu = on ?? !menu; touch.clear(); panel(); } return; }   // the others ride on: only the menu opens
+  if (on ? mode === 'ride' : mode === 'paused') { mode = on ? 'paused' : 'ride'; touch.clear(); panel(); }
+}
 function toggleGhost() { ghostOn = !ghostOn; say(!ghost ? 'Finish a run to get a ghost' : ghostOn ? 'Ghost on' : 'Ghost off'); }
 $('pause').addEventListener('click', () => { audio.start(); pause(true); });
 $('menu').addEventListener('click', e => {      // buttons on the pause screen, for phones
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); audio.start();
+  if (b.id === 'bfriends') openRoom();
+  if (b.id === 'blobby') toLobby();
+  if (b.id === 'bleave') { net.leave(); solo(); }
   if (b.id === 'bresume') pause(false);
   if (b.id === 'brestart') restart();
   if (b.id === 'bsound') b.textContent = audio.toggle() ? 'Sound: off' : 'Sound: on';
   if (b.id === 'bghost') { toggleGhost(); b.textContent = ghostOn ? 'Ghost: on' : 'Ghost: off'; }
 });
-$('panel').addEventListener('click', () => { audio.start(); if (mode === 'title') begin(); else if (mode === 'paused') pause(false); else if (mode === 'done' && doneFor > 1.2) restart(); });
+$('panel').addEventListener('click', () => { audio.start(); if (mode === 'title') begin(); else if (shared && menu) pause(false); else if (mode === 'paused') pause(false); else if (mode === 'done' && doneFor > 1.2) restart(); });
 
 // ---------------------------------------------------------------- game state
+const game = { pilot: null };                // test hooks. pilot: a function (q, others) => extra input, with the autopilot steering
 let q = newRide(track), cars = [], rand = mulberry(AUTO ? 1 : Date.now()), mode = 'title', cans = placeCans(), clock = 0, acc = 0, doneFor = 0, shake = 0, warned = -1;
 const carMeshes = new Map();
 const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } } };
@@ -130,16 +140,20 @@ const BEST = 'coast-run-best-v2', GHOST = 'coast-run-ghost-v1';   // v2: combos 
 let rivals = makeRivals(track, rand), rec = recorder(), ghostOn = true, ghost = AUTO ? null : store.get(GHOST);
 if (!valid(ghost)) ghost = null;
 function begin() { mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? 'Kick riders beside you, Boost for speed' : 'F to kick riders beside you, E to boost'}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
-function restart() { if (nextGhost) { ghost = nextGhost; nextGhost = null; } taps.k = taps.b = loud = 0; cans = placeCans(); q = newRide(track); rivals = makeRivals(track, rand); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin(); }
+function restart() {
+  if (shared) { if (mode === 'done' && over) toLobby(); return; }
+  if (nextGhost) { ghost = nextGhost; nextGhost = null; } taps.k = taps.b = loud = 0; cans = placeCans(); q = newRide(track); rivals = makeRivals(track, rand); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin();
+}
 
 let msgLeft = 0, loud = 0, knowsKick = false, hints = 0;   // loud: seconds in which smaller news must not hide a kick
 function say(text, secs = 1.5, sub = '') { $('msg').firstElementChild.textContent = text; $('msg').lastElementChild.textContent = sub; $('msg').classList.add('on'); msgLeft = secs; }
 function panel(html) {
-  $('panel').hidden = mode === 'ride'; for (const e of document.querySelectorAll('.hud')) e.hidden = mode !== 'ride';
-  $('ptitle').textContent = mode === 'title' ? 'Coast Run' : mode === 'paused' ? 'Paused' : 'Finished';
+  $('panel').hidden = mode === 'room' || (mode === 'ride' && !menu); for (const e of document.querySelectorAll('.hud')) e.hidden = mode !== 'ride' || menu;
+  $('ptitle').textContent = mode === 'title' ? 'Coast Run' : mode === 'ride' ? 'Race menu' : mode === 'paused' ? 'Paused' : shared && !q.finished ? 'Race over' : 'Finished';
   if (html !== undefined || mode !== 'done') $('pbody').innerHTML = html ?? '';
-  $('keys').hidden = mode === 'done'; $('menu').hidden = mode !== 'paused'; $('pads').hidden = $('pause').hidden = mode !== 'ride';
-  if (touch.on) $('pgo').textContent = mode === 'title' ? 'Tap to ride' : mode === 'paused' ? '' : 'Tap to ride again';
+  $('keys').hidden = mode === 'done'; $('menu').hidden = !shared && mode !== 'paused' && mode !== 'title'; $('menu').className = mode === 'title' ? 'title' : shared ? 'shared' + (mode === 'done' ? ' end' : '') : ''; $('pads').hidden = $('pause').hidden = mode !== 'ride' || menu;
+  if (shared) $('pgo').textContent = mode === 'ride' ? 'The race goes on while you are here' : over ? '' : 'Waiting for the others…';
+  else if (touch.on) $('pgo').textContent = mode === 'title' ? 'Tap to ride' : mode === 'paused' ? '' : 'Tap to ride again';
   else $('pgo').textContent = mode === 'title' ? 'Press any key to ride' : mode === 'paused' ? 'Press P to carry on' : 'Press Space to ride again';
 }
 const clockText = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -164,8 +178,12 @@ function onEvent(e) {
   if (e.type === 'scrape') { shake = .35; audio.thump(); }
   if (e.type === 'crash') { shake = 1; audio.thump(); say({ car: 'Hit a car', rail: 'Into the rail', bank: 'Into the bank', kick: `${e.name} floored you` }[e.into], 1.8, e.lost ? `Combo lost: ${e.lost.toLocaleString()}` : '−200'); }
   if (e.type === 'finish') finish();
+  if (e.type === 'home') { homes.push(e); if (mode === 'done') results(); else if (e.id !== q.id && !loud) say(`${e.name} finished`, 1.4); }
+  if (e.type === 'left' && mode === 'ride') say(`${e.name} left the race`, 1.6);
+  if (e.type === 'out') toLobby('You were away too long, so the race went on without you.');
 }
 function finish() {
+  if (shared) { net.finish(q); mode = 'done'; menu = false; msgLeft = 0; results(); return; }
   const old = AUTO ? null : store.get(BEST), best = !old || q.score > old.score, fastest = !ghost || q.time < ghost.time, gap = ghost ? q.time - ghost.time : 0;
   let saved = false;
   if (!AUTO) {
@@ -179,13 +197,55 @@ function finish() {
 }
 let nextGhost = null;
 
+// ---------------------------------------------------------------- racing friends
+let shared = false, menu = false, over = null, homes = [], counted = 9;   // over: the final board, once the server has sent it
+const net = makeNet({ url: location.origin.replace(/^http/, 'ws') + '/ws', track, release: import.meta.url.match(/src-[0-9a-f]{10}/)?.[0], on(kind, m) {
+  if (kind === 'seat') lobby.seated(m);
+  if (kind === 'room') { lobby.room(m); if (mode === 'title') openRoom(); }
+  if (kind === 'grid') lineUp(m);
+  if (kind === 'over' && shared) { over = m.board; if (mode === 'ride') { mode = 'done'; menu = false; msgLeft = 0; } results(); }
+  if (kind === 'lost' && m.trying && shared) say('Connection lost', 12, 'Trying to get back…');
+  if (kind === 'back' && shared) say('Back in the race', 1.2);
+  if (kind === 'err' || kind === 'shut' || (kind === 'lost' && !m.trying)) { if (shared) solo(); mode = 'room'; panel(); lobby.failed(m.m ? m : { m: 'Lost the connection to the host. Join again, or go back to ride solo.' }); }
+} });
+const lobby = makeLobby({ net, back: solo });
+function openRoom(message) { mode = 'room'; panel(); lobby.show(message); }
+function fresh(kit) {                          // an empty road, and your rider in the right shirt
+  rider = bodies[kit]; q = newRide(track); cars = []; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear();
+  taps.k = taps.b = loud = msgLeft = 0; warned = -1; doneFor = 0; snap = true; menu = false; over = null; homes = []; counted = 9;
+  for (const b of bodies) { if (b.label) { b.root.remove(b.label); b.label.material.map.dispose(); b.label.material.dispose(); b.label = null; } b.near = undefined; b.root.visible = b === rider; }
+  rider.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+function solo() { shared = false; fresh(0); rivals = makeRivals(track, rand); cans = placeCans(); mode = 'title'; panel(); }
+function toLobby(message) { if (!net.room) return solo(); solo(); openRoom(message); }
+function lineUp({ me, you }) {
+  shared = true; fresh(me.kit); Object.assign(q, { s: me.s, d: me.d, id: me.id, name: me.name, kit: me.kit }, you); rivals = net.views; cars = net.cars; cans = net.cans;
+  for (const v of rivals) if (!v.ai) bodies[v.kit].root.add(bodies[v.kit].label = makeLabel(v.name, COLOURS[v.kit]));
+  lobby.hide(); mode = 'ride'; panel();
+}
+function countdown() {
+  const left = Math.ceil(net.race.goAt - net.time()); if (left === counted || counted <= 0) return; counted = left;
+  if (left > 3) say('Get ready', 1.5, `${rivals.filter(r => !r.ai).length + 1} friends racing`); else if (left > 0) { say(String(left), 1.2); audio.ping(); } else { say('Go!', 1.2, touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck'); audio.whoosh(); }
+}
+function results() {                           // everyone home so far, or the final board
+  const all = [{ ...q, me: true }, ...rivals], rows = over ? over.map(r => ({ ...r, me: r.id === q.id })) : homes.map(h => ({ ...all.find(a => a.id === h.id), time: h.time })).sort((a, b) => a.time - b.time);
+  const table = document.createElement('table'); if (over) table.createTHead().insertRow().append(...['', 'Rider', 'Time', 'Knockdowns', 'Crashes'].map(t => { const h = document.createElement('th'); h.textContent = t; return h; }));
+  const body = table.createTBody();
+  rows.forEach((r, i) => { const tr = body.insertRow(); tr.className = r.me ? 'me' : ''; const dot = document.createElement('i'); dot.style.background = COLOURS[r.kit]; tr.insertCell().textContent = r.left ? '' : ordinal(i + 1); const n = tr.insertCell(); n.append(dot, r.name + (r.ai ? '' : r.me ? ' (you)' : '')); tr.insertCell().textContent = r.left ? 'left' : r.time ? clockText(r.time) : 'still riding'; if (over) { tr.insertCell().textContent = r.ai ? '' : r.downs; tr.insertCell().textContent = r.ai ? '' : r.crashes; } });
+  panel(''); $('pbody').replaceChildren(table);
+}
+
 function tick(dt) {                            // one physics step
   for (const k in taps) { const on = touch.has(k); taps[k] = on && !down[k] ? .2 : Math.max(0, taps[k] - dt); down[k] = on; }
   loud = Math.max(0, loud - dt);
-  const input = AUTO ? autopilot(q, track, cars, [q, ...rivals]) : { steer: (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0), up: pressed('u') || (touch.on && q.v < 7 && !pressed('d')), down: pressed('d'), slide: pressed('s'), kick: taps.k > 0, boost: taps.b > 0 };   // on a phone the rider pushes off alone
-  stepTraffic(cars, q, dt, track, rand);
-  if (!q.finished) rec.add(q);
-  stepRace(q, rivals, input, dt, track, cars, cans).forEach(onEvent);
+  const input = AUTO || game.pilot ? autopilot(q, track, cars, [q, ...rivals]) : { steer: (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0), up: pressed('u') || (touch.on && q.v < 7 && !pressed('d')), down: pressed('d'), slide: pressed('s'), kick: taps.k > 0, boost: taps.b > 0 };   // on a phone the rider pushes off alone
+  if (game.pilot) Object.assign(input, game.pilot(q, rivals));
+  if (shared) for (const e of stepOwn(q, rivals, input, dt, track, cars, cans)) { if (e.type === 'strike' || e.type === 'grab') net.claim(e); else onEvent(e); }
+  else {
+    stepTraffic(cars, q, dt, track, rand);
+    if (!q.finished) rec.add(q);
+    stepRace(q, rivals, input, dt, track, cars, cans).forEach(onEvent);
+  }
   if (!knowsKick && hints < 3 && !AUTO && mode === 'ride' && msgLeft <= 0 && !q.crashed) { const r = target(q, rivals); if (r) { hints++; say(touch.on ? 'Tap Kick' : 'F to kick', 1.2, `${r.name} is in reach`); } }
   track.bends.forEach((b, i) => { if (i > warned && b.radius <= 60 && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'space to slide'}`); } });
 }
@@ -202,13 +262,14 @@ const camPos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE
 let snap = true, camYaw = 0, fov = 62; const G = {};
 function draw(dt) {
   place(rider.root, q.s, q.d, -q.psi); rider.update(q, dt, clock);
-  rivals.forEach((r, i) => {                   // only pose the ones you could see
-    const b = rivalBodies[i], gap = r.s - q.s; b.root.visible = mode !== 'title' && gap > -14 && gap < 240;
+  const idle = mode === 'title' || mode === 'room'; for (const b of bodies) if (b !== rider) b.root.visible = false;
+  rivals.forEach((r, i) => {                   // only pose the ones you could see. Someone who lost their connection flickers
+    const b = bodies[r.kit], gap = r.s - q.s; b.root.visible = !idle && gap > -14 && gap < 240 && !(r.away && clock * 5 % 1 < .5);
     if (!b.root.visible) return;
-    place(b.root, r.s, r.d, -r.psi); b.update(r, dt, clock + i * 1.7); smoke(r, b, dt);
+    place(b.root, r.s, r.d, -r.psi); b.update(r, dt, clock + i * 1.7); smoke(r, b, dt); b.flame.set(clamp(r.nitro * 5, 0, 1));
     const near = gap < 45; if (b.near !== near) { b.near = near; b.root.traverse(o => { if (o.isMesh) o.castShadow = near; }); }
   });
-  ghostBody.root.visible = !!ghost && ghostOn && mode === 'ride' && q.time < ghost.time;
+  ghostBody.root.visible = !shared && !!ghost && ghostOn && mode === 'ride' && q.time < ghost.time;
   if (ghostBody.root.visible) {
     ghostAt(ghost, q.time, G); place(ghostBody.root, G.s, G.d, -G.psi); ghostBody.update(G, dt, clock);
     ghostBody.ghost.opacity = .6 * clamp((Math.hypot(G.s - q.s, G.d - q.d) - .8) / 3, .12, 1);   // fades when it would hide you
@@ -223,10 +284,10 @@ function draw(dt) {
     const m = canMeshes[i], gap = c.s - q.s; m.visible = !c.taken && gap > -8 && gap < 260; if (!m.visible) return;
     place(m, c.s, c.d); const spin = m.children[0]; spin.rotation.y = clock * 2.4; spin.position.y = .62 + Math.sin(clock * 3 + i) * .07;
   });
-  flame.set(clamp(q.nitro * 5, 0, 1) * clamp((B.secs - q.nitro) * 8, 0, 1));
+  rider.flame.set(clamp(q.nitro * 5, 0, 1) * clamp((B.secs - q.nitro) * 8, 0, 1));
 
   // chase camera: low and close in a tuck, swings wide in a slide
-  const fast = clamp(q.v / 24, 0, 1), h = track.heading(q.s) - q.psi * .55, title = mode === 'title';
+  const fast = clamp(q.v / 24, 0, 1), h = track.heading(q.s) - q.psi * .55, title = idle;
   camYaw = snap ? h : damp(camYaw, h, 6, dt);
   const tall = innerWidth < innerHeight, back = lerp(3.5, 3.0, fast) + q.slide * .35 + (tall ? .9 : 0), high = lerp(1.62, 1.18, q.tuck) - q.slide * .22, orbit = title ? -.62 + Math.sin(clock * .2) * .18 : -q.slide * q.slideDir * .16;
   const r = rider.root.position; want.set(r.x - Math.sin(camYaw + orbit) * back, 0, r.z - Math.cos(camYaw + orbit) * back);
@@ -249,7 +310,7 @@ function draw(dt) {
   const foe = q.foe, fight = foe && !q.finished && (q.balance < 1 || foe.balance < 1 || foe.crashed > 0) && Math.abs(foe.s - q.s) < 40;
   $('fight').style.opacity = fight ? 1 : 0;
   if (fight) { $('foe').textContent = foe.name; for (const [id, r] of [['mybal', q], ['foebal', foe]]) { const left = r.crashed ? 0 : r.balance; $(id).style.transform = `scaleX(${left})`; $(id).classList.toggle('low', left <= F.hurt); } }
-  const split = ghost && ghostOn && !q.finished ? q.time - ghostTime(ghost, q.s) : null; $('split').textContent = split === null ? '' : `${split < 0 ? '−' : '+'}${Math.abs(split).toFixed(1)} ghost`; $('split').className = split < 0 ? 'up' : 'down';
+  const split = !shared && ghost && ghostOn && !q.finished ? q.time - ghostTime(ghost, q.s) : null; $('split').textContent = split === null ? '' : `${split < 0 ? '−' : '+'}${Math.abs(split).toFixed(1)} ghost`; $('split').className = split < 0 ? 'up' : 'down';
   if ((msgLeft -= dt) <= 0) $('msg').classList.remove('on');
   drawMap(); composer.render(dt);
 }
@@ -262,7 +323,7 @@ function drawMap() {                           // the next stretch of road, head
   const dot = (s, d, c, r) => { if (s < q.s - 30 || s > q.s + 270) return; mg.fillStyle = c; mg.beginPath(); mg.arc(...at(s, d * 1.6), r, 0, 7); mg.fill(); };
   if (ghostBody.root.visible) dot(G.s, G.d, '#7fdcff', 3.5);
   for (const c of cans) if (!c.taken) dot(c.s, c.d, '#4fc3ff', 2.5);
-  for (const r of rivals) dot(r.s, r.d, '#ff6a4d', 3.5);
+  for (const r of rivals) dot(r.s, r.d, shared && !r.ai ? '#fff' : '#ff6a4d', shared && !r.ai ? 4.5 : 3.5);
   mg.fillStyle = '#ffb547'; mg.beginPath(); mg.arc(60, 140, 4.5, 0, 7); mg.fill();
 }
 
@@ -281,18 +342,23 @@ function tune(real) {
 function frame(now) {
   requestAnimationFrame(frame);
   const real = (now - last) / 1000, dt = Math.min(.05, real); last = now; clock += dt;
-  if (mode === 'ride' || mode === 'done') { acc += dt; while (acc >= DT) { tick(DT); acc -= DT; } }
+  net.frame(shared ? q : null, dt);
+  if (shared) {
+    rivals = net.views; for (const e of net.news(q)) onEvent(e);
+    if (shared && net.race) { countdown(); for (let n = net.steps(q, DT); n > 0; n--) tick(DT); }
+  } else if (mode === 'ride' || mode === 'done') { acc += dt; while (acc >= DT) { tick(DT); acc -= DT; } }
   if (mode === 'done') doneFor += dt;
   draw(dt);
   tune(real);
 }
-panel(); if (AUTO) begin();
+panel(); if (AUTO) begin(); else if (lobby.resume()) openRoom();
 performance.mark('built'); draw(1 / 60); snap = true; performance.mark('drawn');
 $('loading').remove();
 requestAnimationFrame(frame);
 
 // For checking the game from outside: jump ahead without waiting for real time.
-window.game = {
-  get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get rec() { return rec; }, get cans() { return cans; }, cars, track, renderer, scene, camera, rider, get ratio() { return ratio; },
+Object.defineProperties(game, Object.getOwnPropertyDescriptors({
+  get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get net() { return net; }, get shared() { return shared; }, get mode() { return mode; }, get rider() { return rider; }, get cars() { return cars; }, get rec() { return rec; }, get cans() { return cans; }, track, renderer, scene, camera, get ratio() { return ratio; },
   advance(secs) { for (let t = 0; t < secs; t += 1 / 60) { clock += 1 / 60; if (mode !== 'paused') { tick(DT); tick(DT); } if (secs - t < 1.2) rider.update(q, 1 / 60, clock); } snap = true; draw(1 / 60); return { s: q.s | 0, mph: q.v * MPH | 0, slide: q.slide, crashes: q.crashes }; },
-};
+}));
+window.game = game;

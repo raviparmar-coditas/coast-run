@@ -25,6 +25,9 @@ test('guessing a fifth of a second ahead is close, bends included', () => {
 test('six on the grid, nobody on top of anybody, computers fill the gaps', () => {
   for (const n of [2, 4, 6]) { const g = make(n).grid('ann'); assert.equal(g.riders.length, 6); assert.equal(g.riders.filter(r => r.ai).length, 6 - n); assert.equal(new Set(g.riders.map(r => r.kit)).size, 6); assert.equal(new Set(g.riders.map(r => r.s + ':' + r.d)).size, 6); }
 });
+test('nobody on the grid stands between a rider and their camera', () => {
+  const g = make(6).grid('ann').riders; for (const a of g) for (const b of g) if (a !== b) assert.ok(Math.abs(a.d - b.d) > 1.6 || Math.abs(a.s - b.s) >= 5, 'too close');
+});
 test('nothing moves before go', () => { const g = make(); assert.deepEqual(g.step(9.9), []); assert.ok(g.rivals.every(r => r.time === 0)); g.state('ann', at({ s: 900 }), 9.9, 9.9); assert.ok(g.humans[0].s < 40); });
 test('a kick beside someone counts, and everyone hears', () => assert.deepEqual(side().strike('ann', 'bob', 1, 20, 20), [{ t: 'hit', a: 'ann', b: 'bob', side: 1 }]));
 test('kicks that do not count', () => {

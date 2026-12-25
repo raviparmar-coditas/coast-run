@@ -19,7 +19,7 @@ const DT = 1 / 120;
 
 export function makeShared({ players, track, seed, goAt }) {
   const rand = mulberry(seed), order = [...Array(RIDERS).keys()].map(i => [rand(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
-  const spot = i => ({ s: track.start + Math.floor(order[i] / 2) * 2.5, d: order[i] % 2 ? 3.1 : .6 });
+  const spot = i => ({ s: track.start + Math.floor(order[i] / 3) * 5, d: -.4 + order[i] % 3 * 1.8 });
   const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, ...spot(i), seen: goAt, at: goAt, kicked: -9, hitAt: -9 }));
   for (const h of humans) h.raw = { ...h };
   const kits = [...Array(RIDERS).keys()].filter(k => !players.some(p => p.kit === k));

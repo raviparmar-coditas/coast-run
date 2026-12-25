@@ -98,3 +98,8 @@ test('boosting on the straights helps, but does not win every race', () => {
   for (const [n, l] of [['boosting', a], ['without', b]]) console.log(`  ${n}: time ${mean(l, 'time').toFixed(1)}, places ${l.map(r => r.place)}, boosts ${l.map(r => r.used)}, crashes ${l.map(r => r.crashes)}`);
   assert.ok(mean(a, 'time') < mean(b, 'time') - 2); assert.ok(a.some(r => r.place > 1), 'boosting always wins');
 });
+
+test('crossing the line ends the boost', () => {
+  const q = ride(); run(q, .2, go); assert.ok(q.nitro > 0); const line = { ...road, finish: q.s + 1 };
+  for (let i = 0; i < .5 / DT; i++) stepRace(q, [], idle, DT, line, []); assert.ok(q.finished); assert.equal(q.nitro, 0);
+});
