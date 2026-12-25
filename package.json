@@ -1,0 +1,11 @@
+{
+  "name": "coast-run",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Downhill longboard race in the browser (Three.js)",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js"
+  }
+}

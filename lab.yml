@@ -1,0 +1,13 @@
+# Coditas Lab: deploys this repo to https://coast-run.coditas.net
+version: 1
+name: coast-run
+runtime: node22
+
+build:
+  install: npm ci            # no dependencies; the game is static files
+
+services:
+  web:
+    start: node server.js    # built-in Node static server, reads PORT
+    port: 3000
+    healthcheck: /health
