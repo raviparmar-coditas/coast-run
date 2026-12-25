@@ -34,6 +34,8 @@ const POSES = {
   heel: { p: [.30, .56, -.12], t: [-.26, 1, .50], hip: -.15, chest: -.10, L: [.62, .98, .42], R: [-.55, 1.02, .34] },
   toe: { p: [-.13, .68, -.02], t: [-.34, 1, .30], hip: -1.95, chest: -1.25, L: [.10, 1.28, .66], R: [-.72, .34, -.16] },
   brake: { p: [.05, .90, -.10], t: [-.05, 1, -.02], hip: -.8, chest: -.5, L: [.46, 1.08, .20], R: [-.44, 1.06, -.10] },
+  kickR: { p: [.13, .86, .02], t: [.42, 1, .06], hip: -.75, chest: -.55, L: [.62, 1.12, .22], R: [-.22, 1.12, .30] },   // weight goes over the other foot
+  kickL: { p: [-.11, .86, -.06], t: [-.42, 1, .06], hip: -.30, chest: -.15, L: [.22, 1.12, .32], R: [-.62, 1.12, .08] },
 };
 const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? mix(a[k], b[k], t) : lerp(a[k], b[k], t)]));
 
@@ -76,6 +78,8 @@ export function makeRider(riderSource, boardSource, look = {}) {
 
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
+    const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
+    P = blend(P, kicker ? POSES.kickR : POSES.kickL, up);
     const buzz = Math.sin(s.bob) * .004 + Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
 
@@ -85,7 +89,7 @@ export function makeRider(riderSource, boardSource, look = {}) {
     const onDeck = v => v.applyEuler(board.rotation);
 
     const pelvis = V(...P.p); pelvis.y += buzz + crouch; pelvis.x -= q.lean * .16 * (1 - q.slide);
-    const torso = V(...P.t); torso.x -= q.lean * .22; torso.normalize();
+    const torso = V(...P.t); torso.x -= q.lean * .22 + jolt * .55; torso.normalize();   // a kick folds you away from it
     const hipQ = basis(Y.clone().lerp(torso, .45), P.hip), chestQ = basis(torso, P.chest);
     const headUp = Y.clone().lerp(torso, .22), headQ = basis(headUp, -q.lean * .35 - q.slide * q.slideDir * .12);
 
@@ -104,6 +108,10 @@ export function makeRider(riderSource, boardSource, look = {}) {
         const c = t * 5.2, w = q.push; foot.lerp(V(-.24, .02 + Math.max(0, Math.sin(c)) * .16, -.10 + Math.cos(c) * .42), w); footYaw = lerp(footYaw, -.1, w); lift = Math.max(0, -Math.cos(c)) * .5 * w;
       }
       if (!front && q.brake > .02) { foot.lerp(V(-.26, .015, .02), q.brake); footYaw = lerp(footYaw, -.05, q.brake); }
+      if (i === kicker && up > .01) {          // knee up beside you, then straight out at them
+        const w = q.kickSide, knee = V(-w * .30, .46, .02), hit = V(-w * 1.0, .80, .10 + clamp(q.kickAim ?? 0, -.6, .6));
+        foot.lerp(knee.lerp(hit, out), up); footYaw = lerp(footYaw, -w * 1.2, up); lift = lerp(lift, -.9 * out, up);
+      }
       const footQ = Q().setFromEuler(new THREE.Euler(lift, footYaw, 0, 'YXZ'));
       const ankle = foot.clone().add(V(0, rest['foot' + k].p.y, 0).applyQuaternion(footQ));
       const hip = at('thigh' + k, 'hips', cur.hips, pelvis);
@@ -113,9 +121,9 @@ export function makeRider(riderSource, boardSource, look = {}) {
       put('shin' + k, aim(seg('shin' + k, 'foot' + k), ankle.clone().sub(knee), cur['thigh' + k]));
       put('foot' + k, footQ);
 
-      const hand = V(...P[k]); hand.y += buzz * 2 + crouch; hand.x -= q.lean * .20 * (1 - q.slide);
-      const sh = at('upperarm' + k, 'chest', cur.chest, chestP), out = V(front ? 1 : -1, 0, 0).applyQuaternion(cur.chest);
-      const elbow = joint(sh, hand, len.upper, len.fore, out.multiplyScalar(lerp(.6, 1, q.tuck)).add(V(0, lerp(-.7, .55, q.tuck), 0)).addScaledVector(facing(P.chest), -.35));
+      const hand = V(...P[k]); hand.y += buzz * 2 + crouch; hand.x -= q.lean * .20 * (1 - q.slide) + jolt * .25; hand.y += Math.abs(jolt) * .22;
+      const sh = at('upperarm' + k, 'chest', cur.chest, chestP), outward = V(front ? 1 : -1, 0, 0).applyQuaternion(cur.chest);
+      const elbow = joint(sh, hand, len.upper, len.fore, outward.multiplyScalar(lerp(.6, 1, q.tuck)).add(V(0, lerp(-.7, .55, q.tuck), 0)).addScaledVector(facing(P.chest), -.35));
       put('upperarm' + k, aim(seg('upperarm' + k, 'forearm' + k), elbow.clone().sub(sh), cur.chest));
       put('forearm' + k, aim(seg('forearm' + k, 'hand' + k), hand.clone().sub(elbow), cur['upperarm' + k]));
       put('hand' + k, cur['forearm' + k].clone());

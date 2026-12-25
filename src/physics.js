@@ -16,6 +16,7 @@ export const P = {
   minSlide: 6,
   crashSide: 5.2,      // sideways speed into rail or bank that ends the ride
   crashTime: 1.9,
+  nitro: 5.5,            // push from the booster (see boost.js)
 };
 export const COMBO = { hold: 4.5, max: 8, near: 150 };   // seconds to land the next trick; biggest multiplier
 export const CAR = { halfLen: 2.5, halfWid: 1.0 };
@@ -27,7 +28,11 @@ export function newRide(track) {
     time: 0, score: 0, slideRun: 0, slidePts: 0, best: 0, topSpeed: 0, crashes: 0,
     crashed: 0, finished: false, offRoad: false,
     chain: 0, pot: 0, hold: 0, bestChain: 0, near: new Set(),     // combo: tricks linked, points waiting, seconds left
-    pace: 1, bold: 1, line: LANE_CENTRE, draft: 0, charge: 0, boost: 0,
+    pace: 1, bold: 1, line: LANE_CENTRE, draft: 0, charge: 0, boost: 0,           // boost: seconds left of a slingshot
+    tank: 1, nitro: 0,                                  // booster: boosts in the tank, seconds left of this one
+    // fighting (see fight.js). swing: seconds into a kick. load, kick, jolt: 0..1, for the pose
+    swing: 0, landed: false, load: 0, kick: 0, kickSide: 1, kickAim: 0, tired: 0, balance: 1, sore: 0, shove: 0, jolt: 0, joltSide: 1,
+    grudge: 0, temper: 0, mean: 0, mercy: 0, hitBy: null, hitAgo: 0, foe: null, falls: 0, downs: 0,
   };
 }
 export const LANE_CENTRE = 1.8;
@@ -82,6 +87,7 @@ export function step(q, input, dt, track, cars = []) {
   let a = P.g * Math.sin(Math.atan(track.grade(q.s))) * P.gain - P.roll;
   a -= lerp(P.drag, P.dragTuck, q.tuck) * q.v * q.v * (1 - .42 * q.draft) / q.pace;
   if (q.boost > 0) { q.boost = Math.max(0, q.boost - dt); a += 3.6; }
+  if (q.nitro > 0) { q.nitro = Math.max(0, q.nitro - dt); a += P.nitro; }
   a -= P.scrub * q.slide + 5 * q.brake;
   a += 2.8 * q.push;
   if (q.offRoad) a -= 3 + q.v * .28;
@@ -120,7 +126,7 @@ export function step(q, input, dt, track, cars = []) {
   if (q.d < lo || q.d > hi) {
     const hit = Math.abs(q.v * Math.sin(q.psi));
     q.d = clamp(q.d, lo, hi);
-    if (hit > P.crashSide) return events.concat(crash(q, q.d < 0 ? 'rail' : 'bank'));
+    if (hit > P.crashSide) return events.concat(knock(q, q.d < 0 ? 'rail' : 'bank'));
     if (hit > .8) events.push({ type: 'scrape' });
     q.psi = (q.d < 0 ? 1 : -1) * Math.min(.12, Math.abs(q.psi) * .4);
     q.v *= hit > .8 ? .86 : 1;
@@ -129,7 +135,7 @@ export function step(q, input, dt, track, cars = []) {
   // traffic
   for (const c of cars) {
     const gap = Math.abs(c.s - q.s), side = Math.abs(c.d - q.d);
-    if (gap < CAR.halfLen + .4 && side < CAR.halfWid + .3) return events.concat(crash(q, 'car'));
+    if (gap < CAR.halfLen + .4 && side < CAR.halfWid + .3) return events.concat(knock(q, 'car'));
     if (!q.near.has(c) && gap < CAR.halfLen && side < CAR.halfWid + 1.5) {
       q.near.add(c); trick(q, COMBO.near);
       events.push({ type: 'near', pts: COMBO.near });
@@ -140,10 +146,10 @@ export function step(q, input, dt, track, cars = []) {
   return events;
 }
 
-function crash(q, into) {
+export function knock(q, into) {
   q.crashed = P.crashTime; q.crashes++; q.slideRun = q.slidePts = 0;
   q.score = Math.max(0, q.score - 200);
-  const lost = Math.round(q.pot * multiplier(q)); q.chain = q.pot = q.hold = q.boost = q.charge = 0;
+  const lost = Math.round(q.pot * multiplier(q)); q.chain = q.pot = q.hold = q.boost = q.nitro = q.charge = 0;
   if (into === 'car') q.v *= .3;
   return [{ type: 'crash', into, lost }];
 }

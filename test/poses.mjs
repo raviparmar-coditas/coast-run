@@ -1,6 +1,7 @@
 // Contact sheet of the rider's poses from behind, the side and the front.  node test/poses.mjs <out dir>
 import { spawnSync } from 'node:child_process';
-const P = { ride: {}, lean: { lean: .8, steer: 1 }, tuck: { tuck: 1 }, heel: { slide: 1, slideDir: -1, lean: -.8 }, toe: { slide: 1, slideDir: 1, lean: .8 }, brake: { brake: 1 } };
+const P = { ride: {}, lean: { lean: .8, steer: 1 }, tuck: { tuck: 1 }, heel: { slide: 1, slideDir: -1, lean: -.8 }, toe: { slide: 1, slideDir: 1, lean: .8 }, brake: { brake: 1 },
+  windR: { load: .99, kickSide: 1 }, kickR: { load: 1, kick: 1, kickSide: 1 }, windL: { load: .99, kickSide: -1 }, kickL: { load: 1, kick: 1, kickSide: -1 }, jolt: { jolt: 1, joltSide: 1 } };
 const js = p => `js:(()=>{const g=game,q={...g.q,v:16,slide:0,tuck:0,push:0,brake:0,lean:0,steer:0,crashed:0,...${JSON.stringify(p)}};
  document.querySelectorAll('.hud,#panel').forEach(e=>e.style.display='none'); window.requestAnimationFrame=()=>0;
  for(let i=0;i<90;i++)g.rider.update(q,1/60,1+i/60); const R=g.renderer,c=g.camera.clone(),r=g.rider.root; R.setRenderTarget(null);R.autoClear=false;R.clear();R.setScissorTest(true);

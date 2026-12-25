@@ -8,8 +8,10 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTrack, placeProps, clamp, damp, lerp, mulberry } from './track.js';
 import { newRide, stepTraffic, autopilot, multiplier, COMBO } from './physics.js';
 import { makeRivals, stepRace, place as placeOf } from './race.js';
+import { F, target } from './fight.js';
+import { B, placeCans } from './boost.js';
 import { recorder, ghostAt, ghostTime, valid } from './ghost.js';
-import { buildWorld, makeCar } from './world.js';
+import { buildWorld, makeCar, makeCan, makeFlame } from './world.js';
 import { makeRider, shirtTexture } from './rider.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
@@ -43,6 +45,7 @@ for (const k of KIT) renderer.initTexture(k.shirt);   // upload now, not mid-rac
 for (const b of [...rivalBodies, ghostBody]) scene.add(b.root);
 renderer.compile(scene, camera);
 for (const b of [...rivalBodies, ghostBody]) b.root.visible = false;
+const canMeshes = placeCans().map(() => makeCan()), flame = makeFlame(); for (const m of canMeshes) scene.add(m); rider.board.add(flame.root);
 const audio = makeAudio();
 
 // ---------------------------------------------------------------- picture: glow, speed blur, tone
@@ -86,12 +89,14 @@ function fadeSmoke(dt) {
 }
 
 // ---------------------------------------------------------------- input
-const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 's' };
+const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 's', KeyF: 'k', KeyE: 'b' };
+const taps = { k: 0, b: 0 }, down = {};        // kick and boost: a press is remembered for a moment, so a quick tap is never lost
 addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey) return;
   const k = MAP[e.code];
   if (k) { keys.add(k); e.preventDefault(); }
   if (e.repeat) return;
+  if (k in taps) taps[k] = .2;
   audio.start(); if (k) touch.hide();
   if (e.code === 'KeyM') say(audio.toggle() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') toggleGhost();
@@ -118,16 +123,16 @@ $('menu').addEventListener('click', e => {      // buttons on the pause screen, 
 $('panel').addEventListener('click', () => { audio.start(); if (mode === 'title') begin(); else if (mode === 'paused') pause(false); else if (mode === 'done' && doneFor > 1.2) restart(); });
 
 // ---------------------------------------------------------------- game state
-let q = newRide(track), cars = [], rand = mulberry(AUTO ? 1 : Date.now()), mode = 'title', clock = 0, acc = 0, doneFor = 0, shake = 0, warned = -1;
+let q = newRide(track), cars = [], rand = mulberry(AUTO ? 1 : Date.now()), mode = 'title', cans = placeCans(), clock = 0, acc = 0, doneFor = 0, shake = 0, warned = -1;
 const carMeshes = new Map();
 const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } } };
 const BEST = 'coast-run-best-v2', GHOST = 'coast-run-ghost-v1';   // v2: combos changed what a score means
 let rivals = makeRivals(track, rand), rec = recorder(), ghostOn = true, ghost = AUTO ? null : store.get(GHOST);
 if (!valid(ghost)) ghost = null;
-function begin() { mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 2.6, ghost && ghostOn ? `Ghost to beat: ${clockText(ghost.time)}` : ''); }
-function restart() { if (nextGhost) { ghost = nextGhost; nextGhost = null; } q = newRide(track); rivals = makeRivals(track, rand); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin(); }
+function begin() { mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? 'Kick riders beside you, Boost for speed' : 'F to kick riders beside you, E to boost'}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
+function restart() { if (nextGhost) { ghost = nextGhost; nextGhost = null; } taps.k = taps.b = loud = 0; cans = placeCans(); q = newRide(track); rivals = makeRivals(track, rand); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin(); }
 
-let msgLeft = 0;
+let msgLeft = 0, loud = 0, knowsKick = false, hints = 0;   // loud: seconds in which smaller news must not hide a kick
 function say(text, secs = 1.5, sub = '') { $('msg').firstElementChild.textContent = text; $('msg').lastElementChild.textContent = sub; $('msg').classList.add('on'); msgLeft = secs; }
 function panel(html) {
   $('panel').hidden = mode === 'ride'; for (const e of document.querySelectorAll('.hud')) e.hidden = mode !== 'ride';
@@ -144,13 +149,20 @@ const pot = pts => `+${pts}${q.chain > 1 ? `   ×${multiplier(q)}` : ''}`;
 function onEvent(e) {
   if (e.type === 'slide') say(`Slide ${Math.round(e.metres)} m`, 1.3, pot(e.pts));
   if (e.type === 'near') say('Close one', 1.2, pot(e.pts));
-  if (e.type === 'pass') say(`Passed ${e.name}`, 1.3, pot(e.pts));
-  if (e.type === 'passed') say(`${e.name} got past`, 1.2);
+  if (e.type === 'kick') { knowsKick = true; shake = Math.max(shake, .3); audio.smack(); audio.thump(); say(`Kicked ${e.name}`, 1.1, pot(e.pts)); loud = .8; }
+  if (e.type === 'down') { knowsKick = true; shake = Math.max(shake, .5); audio.smack(); audio.thump(); say(`${e.name} is down`, 1.6, pot(e.pts)); loud = 1.4; }
+  if (e.type === 'boost') { shake = Math.max(shake, .4); audio.whoosh(); }
+  if (e.type === 'can') { audio.ping(); if (!loud) say('Boost picked up', 1.1); }
+  if (e.type === 'empty' && !loud) say('No boost left', 1.2, 'Kick, slide, pass cars close or grab a blue canister');
+  if (e.type === 'miss') { knowsKick = true; audio.whoosh(); }
+  if (e.type === 'kicked') { shake = Math.max(shake, .7); audio.smack(); audio.thump(); say(`${e.name} kicked you`, 1.2); loud = .8; }
+  if (e.type === 'pass' && !loud) say(`Passed ${e.name}`, 1.3, pot(e.pts));
+  if (e.type === 'passed' && !loud) say(`${e.name} got past`, 1.2);
   if (e.type === 'sling') { say('Slingshot', 1.1); audio.whoosh(); }
   if (e.type === 'bank' && e.mult > 1) say(`+${e.pts.toLocaleString()}`, 1.4, `×${e.mult} combo landed`);
   if (e.type === 'bump') { shake = Math.max(shake, .3); audio.thump(); }
   if (e.type === 'scrape') { shake = .35; audio.thump(); }
-  if (e.type === 'crash') { shake = 1; audio.thump(); say({ car: 'Hit a car', rail: 'Into the rail', bank: 'Into the bank' }[e.into], 1.8, e.lost ? `Combo lost: ${e.lost.toLocaleString()}` : '−200'); }
+  if (e.type === 'crash') { shake = 1; audio.thump(); say({ car: 'Hit a car', rail: 'Into the rail', bank: 'Into the bank', kick: `${e.name} floored you` }[e.into], 1.8, e.lost ? `Combo lost: ${e.lost.toLocaleString()}` : '−200'); }
   if (e.type === 'finish') finish();
 }
 function finish() {
@@ -162,16 +174,19 @@ function finish() {
   }
   mode = 'done'; msgLeft = 0;
   const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-  panel(`<dl>${row('Place', `${ordinal(placeOf(q, rivals))} of ${rivals.length + 1}`)}${row('Score', q.score.toLocaleString())}${row('Time', clockText(q.time))}${row('Best combo', `×${q.bestChain}`)}${row('Longest slide', `${Math.round(q.best)} m`)}${row('Top speed', `${Math.round(q.topSpeed * MPH)} mph`)}${row('Crashes', q.crashes)}</dl><p>${best ? 'Your best score yet' : `Best score ${old.score.toLocaleString()}`}<br>${fastest ? (saved ? 'Your fastest run: it rides as your ghost next time' : 'Your fastest run') : `${gap.toFixed(1)} s behind your ghost`}</p>`);
+  panel(`<dl>${row('Place', `${ordinal(placeOf(q, rivals))} of ${rivals.length + 1}`)}${row('Score', q.score.toLocaleString())}${row('Time', clockText(q.time))}${row('Best combo', `×${q.bestChain}`)}${row('Longest slide', `${Math.round(q.best)} m`)}${row('Top speed', `${Math.round(q.topSpeed * MPH)} mph`)}${row('Knockdowns', q.downs)}${row('Crashes', q.crashes)}</dl><p>${best ? 'Your best score yet' : `Best score ${old.score.toLocaleString()}`}<br>${fastest ? (saved ? 'Your fastest run: it rides as your ghost next time' : 'Your fastest run') : `${gap.toFixed(1)} s behind your ghost`}</p>`);
   if (fastest && !AUTO) nextGhost = rec.done(q);
 }
 let nextGhost = null;
 
 function tick(dt) {                            // one physics step
-  const input = AUTO ? autopilot(q, track, cars, [q, ...rivals]) : { steer: (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0), up: pressed('u') || (touch.on && q.v < 7 && !pressed('d')), down: pressed('d'), slide: pressed('s') };   // on a phone the rider pushes off alone
+  for (const k in taps) { const on = touch.has(k); taps[k] = on && !down[k] ? .2 : Math.max(0, taps[k] - dt); down[k] = on; }
+  loud = Math.max(0, loud - dt);
+  const input = AUTO ? autopilot(q, track, cars, [q, ...rivals]) : { steer: (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0), up: pressed('u') || (touch.on && q.v < 7 && !pressed('d')), down: pressed('d'), slide: pressed('s'), kick: taps.k > 0, boost: taps.b > 0 };   // on a phone the rider pushes off alone
   stepTraffic(cars, q, dt, track, rand);
   if (!q.finished) rec.add(q);
-  stepRace(q, rivals, input, dt, track, cars).forEach(onEvent);
+  stepRace(q, rivals, input, dt, track, cars, cans).forEach(onEvent);
+  if (!knowsKick && hints < 3 && !AUTO && mode === 'ride' && msgLeft <= 0 && !q.crashed) { const r = target(q, rivals); if (r) { hints++; say(touch.on ? 'Tap Kick' : 'F to kick', 1.2, `${r.name} is in reach`); } }
   track.bends.forEach((b, i) => { if (i > warned && b.radius <= 60 && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'space to slide'}`); } });
 }
 
@@ -204,6 +219,12 @@ function draw(dt) {
   }
   for (const [id, m] of carMeshes) if (!cars.some(c => c.id === id)) { scene.remove(m); carMeshes.delete(id); }
 
+  cans.forEach((c, i) => {
+    const m = canMeshes[i], gap = c.s - q.s; m.visible = !c.taken && gap > -8 && gap < 260; if (!m.visible) return;
+    place(m, c.s, c.d); const spin = m.children[0]; spin.rotation.y = clock * 2.4; spin.position.y = .62 + Math.sin(clock * 3 + i) * .07;
+  });
+  flame.set(clamp(q.nitro * 5, 0, 1) * clamp((B.secs - q.nitro) * 8, 0, 1));
+
   // chase camera: low and close in a tuck, swings wide in a slide
   const fast = clamp(q.v / 24, 0, 1), h = track.heading(q.s) - q.psi * .55, title = mode === 'title';
   camYaw = snap ? h : damp(camYaw, h, 6, dt);
@@ -215,15 +236,19 @@ function draw(dt) {
   shake = Math.max(0, shake - dt * 2.2);
   const j = shake * .10 + fast * fast * .006; camera.position.copy(camPos).add(want.set((Math.random() - .5) * j, (Math.random() - .5) * j, (Math.random() - .5) * j)); camera.lookAt(look);
   camera.rotateZ(q.lean * .055);
-  fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (tall ? 12 : 0), 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.boost > 0 ? .10 : 0)) : 0, 6, dt);
+  fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0), 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
   smoke(q, rider, dt); fadeSmoke(dt); world.update(clock, r); audio.update(q, mode !== 'ride');
 
   $('mph').textContent = Math.round(q.v * MPH); $('time').textContent = clockText(q.time);
   $('score').textContent = Math.round(q.score).toLocaleString(); $('run').textContent = q.slideRun > 1 ? `${Math.round(q.slideRun)} m  +${Math.round(q.slidePts)}` : '';
   $('place').textContent = ordinal(placeOf(q, rivals)); $('of').textContent = `of ${rivals.length + 1}`;
   $('combo').hidden = !q.chain; if (q.chain) { $('mult').textContent = `×${multiplier(q)}`; $('pot').textContent = Math.round(q.pot).toLocaleString(); $('fuse').style.transform = `scaleX(${clamp(q.hold / COMBO.hold, 0, 1)})`; }
-  $('draft').style.opacity = q.wake || q.boost > 0 ? 1 : 0; $('draft').firstElementChild.textContent = q.boost > 0 ? 'Boost' : q.charge >= 1 ? 'Pull out!' : 'Slipstream'; $('charge').style.transform = `scaleX(${q.boost > 0 ? q.boost / 1.7 : q.charge})`;
+  const slung = q.nitro > 0 ? q.nitro / B.secs : q.boost / 1.7; $('draft').style.opacity = q.wake || slung > 0 ? 1 : 0; $('draft').firstElementChild.textContent = slung > 0 ? 'Boost' : q.charge >= 1 ? 'Pull out!' : 'Slipstream'; $('charge').style.transform = `scaleX(${slung > 0 ? slung : q.charge})`;
+  for (const t of document.querySelectorAll('.tank')) [...t.children].forEach((b, i) => { const x = clamp(q.tank - i, 0, 1); b.firstElementChild.style.transform = `scaleX(${x})`; b.classList.toggle('full', x === 1); });
+  const foe = q.foe, fight = foe && !q.finished && (q.balance < 1 || foe.balance < 1 || foe.crashed > 0) && Math.abs(foe.s - q.s) < 40;
+  $('fight').style.opacity = fight ? 1 : 0;
+  if (fight) { $('foe').textContent = foe.name; for (const [id, r] of [['mybal', q], ['foebal', foe]]) { const left = r.crashed ? 0 : r.balance; $(id).style.transform = `scaleX(${left})`; $(id).classList.toggle('low', left <= F.hurt); } }
   const split = ghost && ghostOn && !q.finished ? q.time - ghostTime(ghost, q.s) : null; $('split').textContent = split === null ? '' : `${split < 0 ? '−' : '+'}${Math.abs(split).toFixed(1)} ghost`; $('split').className = split < 0 ? 'up' : 'down';
   if ((msgLeft -= dt) <= 0) $('msg').classList.remove('on');
   drawMap(); composer.render(dt);
@@ -236,6 +261,7 @@ function drawMap() {                           // the next stretch of road, head
   mg.lineWidth = 3; mg.lineJoin = 'round'; mg.strokeStyle = 'rgba(255,255,255,.9)'; mg.stroke();
   const dot = (s, d, c, r) => { if (s < q.s - 30 || s > q.s + 270) return; mg.fillStyle = c; mg.beginPath(); mg.arc(...at(s, d * 1.6), r, 0, 7); mg.fill(); };
   if (ghostBody.root.visible) dot(G.s, G.d, '#7fdcff', 3.5);
+  for (const c of cans) if (!c.taken) dot(c.s, c.d, '#4fc3ff', 2.5);
   for (const r of rivals) dot(r.s, r.d, '#ff6a4d', 3.5);
   mg.fillStyle = '#ffb547'; mg.beginPath(); mg.arc(60, 140, 4.5, 0, 7); mg.fill();
 }
@@ -267,6 +293,6 @@ requestAnimationFrame(frame);
 
 // For checking the game from outside: jump ahead without waiting for real time.
 window.game = {
-  get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get rec() { return rec; }, cars, track, renderer, scene, camera, rider, get ratio() { return ratio; },
+  get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get rec() { return rec; }, get cans() { return cans; }, cars, track, renderer, scene, camera, rider, get ratio() { return ratio; },
   advance(secs) { for (let t = 0; t < secs; t += 1 / 60) { clock += 1 / 60; if (mode !== 'paused') { tick(DT); tick(DT); } if (secs - t < 1.2) rider.update(q, 1 / 60, clock); } snap = true; draw(1 / 60); return { s: q.s | 0, mph: q.v * MPH | 0, slide: q.slide, crashes: q.crashes }; },
 };

@@ -383,3 +383,20 @@ export function makeCar(model, tint) {
   });
   return car;
 }
+
+// A glowing blue canister floating over the road, with a ring of light under it.
+export function makeCan() {
+  const g = new THREE.Group(), glow = new THREE.MeshStandardMaterial({ color: 0x1a8cff, emissive: 0x1fa8ff, emissiveIntensity: 2.2, roughness: .3 }), metal = new THREE.MeshStandardMaterial({ color: 0xe8edf2, roughness: .35, metalness: .6 });
+  const spin = new THREE.Group(); spin.name = 'spin'; spin.position.y = .62; spin.rotation.z = .3;
+  const part = (r, h, y, m) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), m); o.position.y = y; o.castShadow = true; spin.add(o); };
+  part(.17, .46, 0, glow); part(.18, .05, .15, metal); part(.18, .05, -.15, metal); part(.07, .12, .28, metal);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(.42, .55, 36), new THREE.MeshBasicMaterial({ color: 0x4fc3ff, transparent: true, opacity: .7, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = .03;
+  g.add(spin, ring); return g;
+}
+
+// Blue flame out of the back of the board. set(0..1) sizes it.
+export function makeFlame() {
+  const g = new THREE.Group(), cone = (r, len, col, op) => { const geo = new THREE.ConeGeometry(r, len, 14, 1, true); geo.translate(0, len / 2, 0); geo.rotateX(-Math.PI / 2); return new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); };
+  g.add(cone(.13, 1.0, new THREE.Color(.15, .75, 2.4), .75), cone(.07, .6, new THREE.Color(1.6, 2.2, 3), .9)); g.position.set(0, .1, -.46); g.visible = false;
+  return { root: g, set(x) { g.visible = x > .01; g.scale.set(x, x, x * (.8 + Math.random() * .4)); } };
+}

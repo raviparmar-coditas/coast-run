@@ -19,9 +19,10 @@ createServer(async (req, res) => {
   const file = join(root, rel);
   try {
     if (!allowed || rel.includes('..') || !(await stat(file)).isFile()) throw 0;
+    // code is always fetched fresh, or a release could mix old and new files and fail to start
     res.writeHead(200, {
       'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      'cache-control': rel === 'index.html' ? 'no-cache' : 'public, max-age=3600',
+      'cache-control': rel === 'index.html' || rel.startsWith('src' + sep) ? 'no-cache' : 'public, max-age=3600',
     });
     createReadStream(file).pipe(res);
   } catch {

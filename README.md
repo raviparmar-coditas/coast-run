@@ -12,17 +12,21 @@ then open http://localhost:5180.
 | ↑ (or W) | push when slow, tuck when fast |
 | ↓ (or S) | foot brake |
 | Space | slide: turns much tighter, burns speed, scores |
+| F | kick the rider beside you, left or right |
+| E | boost: two seconds of hard push, one from the tank |
 | R / P / M / G | restart / pause / sound / ghost |
 
 Tucking is fastest but turns worst, so stand up or slide for the marked bends. 
 
 - **Rivals:** five other skaters ride the same physics. Tuck in behind one to fill the slipstream bar, then pull out for a boost.
-- **Combos:** slides, close passes and overtakes each add points to a pot and one to the multiplier (up to ×8). It pays out when you stop linking tricks for 4.5 seconds. A crash loses it.
+- **Fighting:** a kick shoves a rival, slows them and costs them balance. Three quick kicks, or one into the rail, put them down. Kicked rivals come after you and kick back; Theo and Remy may start it. Watch for the raised knee and steer away. Missing costs speed, and you cannot kick mid-slide.
+- **Booster:** the tank holds three boosts and starts with one. Blue canisters on the road give a whole one; knockdowns, close passes, slides and kicks each fill part of one. A crash ends a boost, and rivals have none.
+- **Combos:** slides, close passes, overtakes, kicks and knockdowns each add points to a pot and one to the multiplier (up to ×8). It pays out when you stop linking tricks for 4.5 seconds. A crash loses it.
 - **Ghost:** your fastest finished run is saved in the browser and rides with you next time.
 
 ## On a phone
 
-Touch buttons appear by themselves: arrows on the left, Brake, Tuck and Slide on the right, pause at the top. The rider pushes off alone. Phones get a lighter picture (smaller shadows, less grass), and `tune()` in `src/main.js` lowers the resolution if the game runs slowly. The code is in `src/touch.js`.
+Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick and Boost on the right, pause at the top. The rider pushes off alone. Phones get a lighter picture (smaller shadows, less grass), and `tune()` in `src/main.js` lowers the resolution if the game runs slowly. The code is in `src/touch.js`.
 
 ## Publish
 
@@ -32,7 +36,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck and Slide on
 
 - `src/track.js`: the road, the land and where every prop goes. Edit `SEGMENTS` to change the course.
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
-- `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/ghost.js`: recording and replaying a run.
+- `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: kicks, balance and grudges (tuning numbers in `F`). `src/boost.js`: the tank and where canisters lie (`CANS`). `src/ghost.js`: recording and replaying a run.
 - `src/rider.js`: poses the rider from the ride state (`POSES`).
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
@@ -41,6 +45,8 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck and Slide on
 ## Checks
 
 - `node --test test/game.test.mjs`: road, props and physics rules
+- `node --test test/fight.test.mjs`: kicking rules, and full races with fighting
+- `node --test test/boost.test.mjs`: booster rules, and how much it helps over ten races
 - `node test/drive.mjs`: full autopilot races, printing where and why riders crash
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot
