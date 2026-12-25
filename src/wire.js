@@ -3,7 +3,7 @@ import { clamp, RAIL, BANK } from './track.js';
 
 // name, how finely, smallest, largest
 const FIELDS = [['s', 100, 0, 1e5], ['d', 100, -8, 8], ['v', 100, 0, 70], ['psi', 1000, -2, 2], ['lean', 100, -2, 2], ['steer', 100, -1, 1], ['tuck', 50, 0, 1], ['slide', 50, 0, 1], ['slideDir', 1, -1, 1],
-  ['push', 50, 0, 1], ['brake', 50, 0, 1], ['crashed', 50, 0, 3], ['load', 50, 0, 1], ['kick', 50, 0, 1], ['kickSide', 1, -1, 1], ['kickAim', 50, -6, 6], ['balance', 100, 0, 1], ['jolt', 50, 0, 1], ['joltSide', 1, -1, 1],
+  ['push', 50, 0, 1], ['brake', 50, 0, 1], ['crashed', 50, 0, 3], ['load', 50, 0, 1], ['kick', 50, 0, 1], ['kickSide', 1, -1, 1], ['kickAim', 50, -13, 13], ['balance', 100, 0, 1], ['jolt', 50, 0, 1], ['joltSide', 1, -1, 1],
   ['shove', 100, -9, 9], ['nitro', 50, 0, 3], ['mercy', 10, 0, 4], ['finished', 1, 0, 1]];
 
 export const pack = q => FIELDS.map(([k, m, lo, hi]) => Math.round(clamp(+q[k], lo, hi) * m));

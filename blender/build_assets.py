@@ -1,6 +1,6 @@
 """Builds the game's 3D models from code and exports them as .glb.
 
-  blender -b --factory-startup --python build_assets.py -- <rider|board|wagon|oaks|rocks> <out dir>
+  blender -b --factory-startup --python build_assets.py -- <board|wagon|oaks|rocks> <out dir>
 
 Blender axes: Z up, models face -Y, their left is +X. The exporter turns that into
 Three.js axes: Y up, facing +Z, left still +X.
@@ -177,7 +177,7 @@ def recolour(o, extra, test, cuts=()):
             p.material_index = k
 
 
-def build_rider():
+def rider_parts():
     both = lambda fn: [fn(1), fn(-1)]
     m = lambda p, s: (p[0] * s, p[1], p[2])
     mid = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
@@ -256,6 +256,10 @@ def build_rider():
     skin(o, ['forearmL', 'handL', 'forearmR', 'handR'], .012)
     parts.append(o)
 
+    return parts
+
+
+def make_rig(parts):
     arm = bpy.data.objects.new('rig', bpy.data.armatures.new('rig'))
     scene.collection.objects.link(arm)
     bpy.context.view_layer.objects.active = arm
@@ -269,7 +273,7 @@ def build_rider():
     for o in parts:
         o.parent = arm
         o.modifiers.new('arm', 'ARMATURE').object = arm
-    export('rider', [arm, *parts])
+    return arm
 
 
 # ---------------------------------------------------------------- hard-surface helpers
@@ -507,4 +511,5 @@ def build_rocks():
     export('rocks', objs)
 
 
-{'rider': build_rider, 'board': build_board, 'wagon': build_wagon, 'oaks': build_oaks, 'rocks': build_rocks}[what]()
+if __name__ == '__main__':                   # build_cast.py and build_scenery.py borrow the tools above
+    {'board': build_board, 'wagon': build_wagon, 'oaks': build_oaks, 'rocks': build_rocks}[what]()

@@ -4,15 +4,16 @@
 import { mulberry } from '../src/track.js';
 import { newRide, stepTraffic, knock } from '../src/physics.js';
 import { makeRivals, stepRivals } from '../src/race.js';
-import { F, strike, enrage } from '../src/fight.js';
+import { F, strike, enrage, moveOf } from '../src/fight.js';
 import { placeCans, B } from '../src/boost.js';
 import { pack, unpack, ahead } from '../src/wire.js';
+import { castFor } from '../src/cast.js';
 
 export const RIDERS = 6;
 export const R = {
   silent: 1, lost: 10,             // seconds without word before a rider fades, and before they are out
   slack: .8,                       // extra metres of reach for a kick between two devices
-  wait: .75,                       // seconds between one person's kicks (a little under F.wait, for uneven networks)
+  early: .1,                       // how much sooner than allowed a kick may come, for uneven networks
   late: 60,                        // seconds the others get once the first person is home
 };
 const DT = 1 / 120;
@@ -20,11 +21,12 @@ const DT = 1 / 120;
 export function makeShared({ players, track, seed, goAt }) {
   const rand = mulberry(seed), order = [...Array(RIDERS).keys()].map(i => [rand(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const spot = i => ({ s: track.start + Math.floor(order[i] / 3) * 5, d: -.4 + order[i] % 3 * 1.8 });
-  const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, ...spot(i), seen: goAt, at: goAt, kicked: -9, hitAt: -9 }));
+  const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, who: p.who, ...spot(i), seen: goAt, at: goAt, kicked: -9, hitAt: -9 }));
   for (const h of humans) h.raw = { ...h };
   const kits = [...Array(RIDERS).keys()].filter(k => !players.some(p => p.kit === k));
   const rivals = makeRivals(track, rand).map(r => [rand(), r]).sort((a, b) => a[0] - b[0]).slice(0, RIDERS - players.length)
     .map(([, r], i) => Object.assign(r, { id: 'r' + i, ai: true, kit: kits[i], ...spot(players.length + i) }));
+  const looks = castFor([...humans, ...rivals]); for (const a of [...humans, ...rivals]) a.who = looks[a.id];
   const all = [...humans, ...rivals], cars = [], cans = placeCans(track), find = id => all.find(a => a.id === id), person = id => humans.find(h => h.id === id);
   let t = goAt, first = 0;
 
@@ -53,7 +55,7 @@ export function makeShared({ players, track, seed, goAt }) {
   return {
     humans, rivals, cars, cans, goAt,
     // What a device needs to set the race up, or to find its way back into it.
-    grid: id => ({ t: 'grid', goAt, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
+    grid: id => ({ t: 'grid', goAt, road: track.id, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
       cars: cars.map(c => ({ ...c })), at: t, taken: cans.flatMap((c, i) => c.taken ? [i] : []), you: person(id) && t > goAt ? pack(person(id).raw) : null }),
 
     step(now) {
@@ -83,9 +85,9 @@ export function makeShared({ players, track, seed, goAt }) {
     strike(id, target, side, at, now) {
       const a = person(id), b = find(target);
       if (!a || !b || a === b || (side !== 1 && side !== -1) || !Number.isFinite(at) || Math.abs(at - now) > 1) return [];
-      if (a.left || a.finished || a.crashed || b.left || b.away || b.finished || b.crashed || b.mercy > 0 || now - a.kicked < R.wait) return [];
-      const pa = ahead(a.raw, at - a.at, track), pb = b.ai ? { s: b.s - b.v * (t - at), d: b.d } : ahead(b.raw, at - b.at, track), dd = pb.d - pa.d;
-      if (Math.abs(pb.s - pa.s) > F.along + R.slack || Math.abs(dd) > F.reach + R.slack || dd * side < -R.slack) return [];
+      if (a.left || a.finished || a.crashed || b.left || b.away || b.finished || b.crashed || b.mercy > 0 || now - a.kicked < moveOf(a).wait - R.early) return [];
+      const pa = ahead(a.raw, at - a.at, track), pb = b.ai ? { s: b.s - b.v * (t - at), d: b.d } : ahead(b.raw, at - b.at, track), dd = pb.d - pa.d, gap = pb.s - pa.s, m = moveOf(a);
+      if (gap < -m.back - R.slack || gap > m.ahead + R.slack || Math.abs(dd) > m.reach + R.slack || dd * side < -R.slack) return [];
       a.kicked = now;
       if (b.ai) { a.kickSide = side; if (strike(a, b)) knock(b, 'kick'); enrage(b, a); } else { b.hitBy = a; b.hitAt = now; }
       return [{ t: 'hit', a: id, b: target, side }];
@@ -109,7 +111,7 @@ export function makeShared({ players, track, seed, goAt }) {
     board() {
       const rank = a => a.left ? 2 : a.finished ? 0 : 1;
       return [...all].sort((a, b) => rank(a) - rank(b) || (a.finished ? a.time - b.time : b.s - a.s))
-        .map(a => ({ id: a.id, name: a.name, kit: a.kit, ai: !!a.ai, left: !!a.left, time: a.finished ? a.time : null, downs: a.downs, crashes: a.crashes }));
+        .map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, left: !!a.left, time: a.finished ? a.time : null, downs: a.downs, crashes: a.crashes }));
     },
   };
 }

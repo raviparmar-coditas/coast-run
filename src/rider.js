@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, lerp } from './track.js';
+import { CAST } from './cast.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0);
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
@@ -17,6 +18,7 @@ function basis(up, a) {                        // turns the rest pose (up +Y, fa
   const z = new THREE.Vector3().crossVectors(x, y);
   return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
+const GLOWS = { glow: 1.5, ghost: 1.6, eyeglow: 1.4 };   // materials that shine by themselves, and how much
 const facing = a => V(Math.sin(a), 0, Math.cos(a));
 function joint(a, b, l1, l2, pole) {           // knee or elbow position; b is pulled in if out of reach
   const d = b.clone().sub(a), len = Math.min(d.length(), (l1 + l2) * .998); d.normalize();
@@ -39,18 +41,23 @@ const POSES = {
 };
 const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? mix(a[k], b[k], t) : lerp(a[k], b[k], t)]));
 
-// look: { shirt: texture, colours: { helmet, stripe, jeans, wheel, skin }, ghost: true }
-export function makeRider(riderSource, boardSource, look = {}) {
-  const riderModel = clone(riderSource), boardModel = boardSource.clone(true);   // the originals stay in their rest pose
-  const root = new THREE.Group(), body = new THREE.Group(), board = boardModel;
+// castSource: every part of every rider on one skeleton. look: { who, kit: accent colour, shirt: texture,
+// colours: { helmet, stripe, jeans, wheel, skin }, ghost: true }
+export function makeRider(castSource, boardSource, look = {}) {
+  const who = CAST[look.who ?? 'classic'], riderModel = clone(castSource), boardModel = boardSource.clone(true);   // the originals stay in their rest pose
+  const every = new Set(Object.values(CAST).flatMap(c => c.parts)), spare = [];
+  riderModel.traverse(o => { if (every.has(o.name) && !who.parts.includes(o.name)) spare.push(o); }); for (const o of spare) o.removeFromParent();
+  const root = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
   root.add(board, body); body.add(riderModel);
   const ghost = look.ghost && new THREE.MeshStandardMaterial({ color: 0x4fc3f0, emissive: 0x1f8fc8, emissiveIntensity: .6, transparent: true, opacity: .55, roughness: .4 });
   root.traverse(o => {
     if (!o.isMesh) return;
     o.frustumCulled = false; o.castShadow = o.receiveShadow = !ghost;
     if (ghost) { o.material = ghost; o.renderOrder = 2; return; }
-    const name = o.material.name, col = look.colours?.[name]; o.material = o.material.clone();
-    if (name === 'shirt') { o.material.map = look.shirt; o.material.color.set(0xffffff); } else if (col !== undefined) o.material.color.set(col);
+    const name = o.material.name, col = look.colours?.[name] ?? who.colours?.[name], fresh = !paint[name]; o.material = paint[name] ??= o.material.clone(); if (!fresh) return;
+    if (name === 'shirt') { o.material.map = look.shirt; o.material.color.set(0xffffff); } else if (name === 'kit') o.material.color.set(look.kit ?? who.own); else if (col !== undefined) o.material.color.set(col);
+    if (GLOWS[name]) { o.material.emissive.set(o.material.color); o.material.emissiveIntensity = GLOWS[name]; }
+    if (who.parts.includes('drako_wings') && name === 'kit') o.material.side = THREE.DoubleSide; if (who.parts.includes('kage_scarf') && name === 'kit') o.material.side = THREE.DoubleSide;
   });
 
   const bones = {}, rest = {}; body.updateMatrixWorld(true);
@@ -68,7 +75,7 @@ export function makeRider(riderSource, boardSource, look = {}) {
   }
   const aim = (from, dir, q0) => Q().setFromUnitVectors(from.clone().normalize().applyQuaternion(q0), dir.clone().normalize()).multiply(q0);
 
-  const s = { yaw: 0, roll: 0, fall: 0, bob: 0 };
+  const turn = (x, y, z) => Q().setFromEuler(new THREE.Euler(x, y, z)), has = n => who.parts.includes(n), s = { yaw: 0, roll: 0, fall: 0, bob: 0, wing: 0 };
   function update(q, dt, t) {
     const crash = q.crashed > 0;
     s.fall = damp(s.fall, crash ? 1 : 0, crash ? 9 : 30, dt);
@@ -129,6 +136,23 @@ export function makeRider(riderSource, boardSource, look = {}) {
       put('hand' + k, cur['forearm' + k].clone());
     });
 
+    if (has('drako_tail')) {                   // counterweight: swings out of a turn, and is never quite still
+      let q0 = cur.hips.clone().multiply(turn(0, -P.hip * .62, 0));
+      for (let i = 1; i <= 4; i++) { q0 = q0.multiply(turn(-.05 - .10 * (i > 2) - q.tuck * .05, Math.sin(t * 2.3 - i * .9) * .13 + q.lean * .16, 0)); put('tail' + i, q0.clone()); }
+    }
+    if (has('drako_wings')) {                  // folded back, half open to brake or slide, wide on a boost
+      const open = crash ? .9 : q.nitro > 0 ? 1 : Math.max(q.brake * .7, q.slide * .55, .06 + q.push * .1); s.wing = damp(s.wing, open, open > s.wing ? 10 : 5, dt);
+      const beat = Math.sin(t * (q.nitro > 0 ? 13 : 2.1)) * (q.nitro > 0 ? .20 : .03), f = 1 - s.wing;
+      for (const [k, w] of [['L', 1], ['R', -1]]) { const a = cur.chest.clone().multiply(turn(0, w * (1.12 * f + .10), w * (beat - .18 * f))); put('wing' + k, a); put('tip' + k, a.clone().multiply(turn(0, w * .30 * f, w * (beat * .6 - 1.75 * f)))); }
+    }
+    if (has('kage_scarf')) {                   // hangs when slow, streams when fast
+      const wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, .02, wind), lerp(-.22, -1, wind)); if (crash) aimed.set(.3, .2, -1);
+      for (let i = 1; i <= 3; i++) {
+        const dir = aimed.clone().add(V(Math.sin(t * 7.5 - i * 1.2) * .09 * i * wind - q.lean * .25, Math.sin(t * 9.7 - i * 1.5) * .08 * i * wind, 0));
+        put('scarf' + i, aim(seg('scarf1', 'scarf3'), dir, Q()));
+      }
+    }
+
     // whole rider leans about the wheels; a crash lays them on the road and lets the board go
     body.rotation.set(0, 0, s.roll * .55); board.position.x = 0; body.position.set(0, 0, 0);
     if (s.fall > .01) {
@@ -136,7 +160,7 @@ export function makeRider(riderSource, boardSource, look = {}) {
       board.position.set(-.9 * s.fall, Math.sin(Math.min(1, s.fall) * 3.1) * .5, 1.3 * s.fall); board.rotation.set(s.fall * 2.9, s.fall * 1.4, 0);
     }
   }
-  return { root, body, board, update, bones, ghost };
+  return { root, body, board, update, bones, ghost, paint, who: look.who ?? 'classic' };
 }
 
 export function shirtTexture(cloth = '#e9e5da', sky = '#e8a33a', sun = '#c9472b', sea = '#1f5d78') {

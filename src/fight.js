@@ -1,5 +1,6 @@
-// Kicking, Road Rash style. You kick whoever is beside you; rivals only ever kick you.
-// A kick shoves, slows and unbalances. Lose all your balance, or get shoved into the rail, and you fall.
+// Fighting, Road Rash style. Classic kicks whoever is beside them. The others use their power (cast.js) the same way:
+// it reaches riders ahead as well, but each hit is weaker and takes longer to come back. Rivals only ever go for people.
+// A hit shoves, slows and unbalances. Lose all your balance, or get shoved into the rail, and you fall.
 import { clamp, damp, RAIL, BANK } from './track.js';
 import { knock, trick } from './physics.js';
 
@@ -21,19 +22,25 @@ export const F = {
   hit: 100, down: 300,             // points
 };
 
+// What an attack can do, by who makes it. No rider named: a kick. back, ahead, reach: metres behind, in front and to the side.
+const KICK = { back: F.along, ahead: F.along, near: F.along, reach: F.reach, windup: F.windup, tell: F.tell, wait: F.wait, hurt: F.hurt, shove: F.shove };
+export const POWER = { back: F.along, ahead: 12, near: 8, reach: 1.5, windup: .2, tell: .75, wait: 1.7, hurt: .26, shove: 4.4 };   // near: how far ahead a rival dares to use it
+export const moveOf = a => a.who && a.who !== 'classic' ? POWER : KICK;
+
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
-const beside = (a, b) => !b.crashed && !b.finished && !b.away && Math.abs(b.s - a.s) < F.along && Math.abs(b.d - a.d) < F.reach;
+const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
+const reaches = (a, b) => within(a, b, moveOf(a).ahead), dares = (a, b) => within(a, b, moveOf(a).near);
 const ready = a => !a.swing && !a.tired && !a.crashed && !a.finished && a.slide < .4;
-const start = (a, b, side = sideOf(a, b)) => { a.kickSide = side; a.kickAim = b ? b.s - a.s : 0; a.swing = 1e-6; a.landed = false; a.tired = F.wait; };
+const start = (a, b, side = sideOf(a, b)) => { a.kickSide = side; a.kickAim = b ? b.s - a.s : 0; a.swing = 1e-6; a.landed = false; a.tired = moveOf(a).wait; };
 
 // Riders beside you, or failing that nearby, nearest first.
-const nearest = (q, rivals) => rivals.filter(r => !r.crashed && !r.finished && !r.away && Math.abs(r.s - q.s) < 5)
+const nearest = (q, rivals) => rivals.filter(r => !r.crashed && !r.finished && !r.away && r.s - q.s > -5 && r.s - q.s < Math.max(5, moveOf(q).ahead))
   .sort((a, b) => Math.hypot(a.s - q.s, a.d - q.d) - Math.hypot(b.s - q.s, b.d - q.d));
-export const target = (q, rivals) => nearest(q, rivals).find(r => beside(q, r));
+export const target = (q, rivals) => nearest(q, rivals).find(r => reaches(q, r));
 
-// a's foot reaches b. True if that was the end of b's balance: the caller knocks them down.
+// a's foot (or power) reaches b. True if that was the end of b's balance: the caller knocks them down.
 export function strike(a, b) {
-  b.balance = Math.max(0, b.balance - F.hurt); b.sore = F.sore; b.shove = a.kickSide * F.shove; b.jolt = 1; b.joltSide = a.kickSide;
+  b.balance = Math.max(0, b.balance - moveOf(a).hurt); b.sore = F.sore; b.shove = a.kickSide * moveOf(a).shove; b.jolt = 1; b.joltSide = a.kickSide;
   b.v *= F.slow; b.hitBy = a; b.hitAgo = F.credit;
   a.foe = b; b.foe = a;
   return b.balance <= 0;
@@ -75,7 +82,7 @@ function begin(q, others, input) {
 }
 // A rival's temper: it rises while someone they dislike is beside them, and at 1 they lash out.
 function simmer(r, humans, rivals, dt) {
-  const at = r.grudge && humans.includes(r.enemy) ? r.enemy : humans.find(h => beside(r, h)), cross = !!at && beside(r, at) && !at.mercy;
+  const at = r.grudge && humans.includes(r.enemy) ? r.enemy : humans.find(h => dares(r, h)), cross = !!at && dares(r, at) && !at.mercy;
   if (!r.tired) r.temper = clamp(r.temper + (cross ? (r.grudge ? F.angry : r.mean) : r.grudge ? 0 : -.5) * dt, 0, 1);
   if (r.temper >= 1 && at && ready(r) && !rivals.some(o => o.swing && o.aimed === at)) { r.temper = 0; r.aimed = at; start(r, at); }
 }
@@ -89,8 +96,10 @@ function swing(a, wind, dt) {
   if (a.landed || a.swing < wind) return false;
   return a.landed = true;
 }
-const inWay = (a, list) => list.find(x => beside(a, x) && !x.mercy && sideOf(a, x) === a.kickSide);
-const ownInWay = (q, others) => nearest(q, others).find(x => beside(q, x) && sideOf(q, x) === q.kickSide);
+// Beside you, only the side you aimed at counts. Someone further ahead may have drifted across meanwhile.
+const aimedAt = (a, x) => { if (Math.abs(x.s - a.s) < F.along) return sideOf(a, x) === a.kickSide; a.kickSide = sideOf(a, x); return true; };
+const inWay = (a, list) => list.find(x => dares(a, x) && !x.mercy && aimedAt(a, x));
+const ownInWay = (q, others) => nearest(q, others).find(x => reaches(q, x) && aimedAt(q, x));
 
 // Solo: everybody's kicks, judged on the spot.
 export function stepFight(q, rivals, input, dt) {
@@ -98,7 +107,7 @@ export function stepFight(q, rivals, input, dt) {
   begin(q, rivals, input);
   for (const r of rivals) simmer(r, [q], rivals, dt);
 
-  if (swing(q, F.windup, dt)) {
+  if (swing(q, moveOf(q).windup, dt)) {
     const b = ownInWay(q, rivals);
     if (!b) { q.v *= F.whiff; events.push({ type: 'miss' }); }
     else {
@@ -106,7 +115,7 @@ export function stepFight(q, rivals, input, dt) {
       if (floored) knock(b, 'kick'); else { trick(q, F.hit); events.push({ type: 'kick', name: b.name, pts: F.hit }); }
     }
   }
-  for (const r of rivals) if (swing(r, F.tell, dt)) {
+  for (const r of rivals) if (swing(r, moveOf(r).tell, dt)) {
     if (!inWay(r, [q])) { r.v *= F.whiff; continue; }
     if (strike(r, q)) events.push({ ...knock(q, 'kick')[0], name: r.name }); else events.push({ type: 'kicked', name: r.name });
   }
@@ -122,7 +131,7 @@ export function stepFight(q, rivals, input, dt) {
 export function fightOwn(q, others, input, dt) {
   const events = tend(q, dt);
   begin(q, others, input);
-  if (swing(q, F.windup, dt)) {
+  if (swing(q, moveOf(q).windup, dt)) {
     const b = ownInWay(q, others);
     if (b) events.push({ type: 'strike', id: b.id, side: q.kickSide }); else { q.v *= F.whiff; events.push({ type: 'miss' }); }
   }
@@ -134,7 +143,7 @@ export function fightRivals(rivals, humans, dt) {
   const events = [];
   for (const r of rivals) tend(r, dt);
   for (const r of rivals) simmer(r, humans, rivals, dt);
-  for (const r of rivals) if (swing(r, F.tell, dt)) {
+  for (const r of rivals) if (swing(r, moveOf(r).tell, dt)) {
     const b = inWay(r, humans.filter(h => h === r.aimed));
     if (b) events.push({ type: 'strike', by: r.id, id: b.id, side: r.kickSide }); else r.v *= F.whiff;
   }
