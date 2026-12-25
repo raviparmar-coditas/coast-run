@@ -41,7 +41,6 @@ const POSES = {
   castAhead: { p: [.03, .78, -.04], t: [-.06, 1, .42], hip: -.55, chest: -.12, L: [.13, 1.24, .70], R: [-.11, 1.22, .68] },   // both palms at whoever is ahead
   castL: { p: [-.04, .80, -.04], t: [-.16, 1, .10], hip: -.30, chest: .75, L: [.74, 1.26, .16], R: [.62, 1.20, .02] },          // ...or at your side
   castR: { p: [.08, .80, -.04], t: [.16, 1, .10], hip: -1.45, chest: -1.55, L: [-.60, 1.22, .20], R: [-.74, 1.26, .04] },
-  roar: { p: [.03, .74, -.10], t: [-.05, .74, .80], hip: -.60, chest: -.10, L: [.46, .86, -.14], R: [-.44, .86, -.18] },
 };
 const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? mix(a[k], b[k], t) : lerp(a[k], b[k], t)]));
 
@@ -61,7 +60,7 @@ export function makeRider(castSource, boardSource, look = {}) {
     const name = o.material.name, col = look.colours?.[name] ?? who.colours?.[name], fresh = !paint[name]; o.material = paint[name] ??= o.material.clone(); if (!fresh) return;
     if (name === 'shirt') { o.material.map = look.shirt; o.material.color.set(0xffffff); } else if (name === 'kit') o.material.color.set(look.kit ?? who.own); else if (col !== undefined) o.material.color.set(col);
     if (GLOWS[name]) { o.material.emissive.set(o.material.color); o.material.emissiveIntensity = GLOWS[name]; }
-    if (who.parts.includes('drako_wings') && name === 'kit') o.material.side = THREE.DoubleSide; if (who.parts.includes('kage_scarf') && name === 'kit') o.material.side = THREE.DoubleSide;
+    if (who.parts.includes('kage_scarf') && name === 'kit') o.material.side = THREE.DoubleSide;
   });
 
   const bones = {}, rest = {}; body.updateMatrixWorld(true);
@@ -79,7 +78,7 @@ export function makeRider(castSource, boardSource, look = {}) {
   }
   const aim = (from, dir, q0) => Q().setFromUnitVectors(from.clone().normalize().applyQuaternion(q0), dir.clone().normalize()).multiply(q0);
 
-  const turn = (x, y, z) => Q().setFromEuler(new THREE.Euler(x, y, z)), has = n => who.parts.includes(n), s = { yaw: 0, roll: 0, fall: 0, bob: 0, wing: 0 };
+  const turn = (x, y, z) => Q().setFromEuler(new THREE.Euler(x, y, z)), has = n => who.parts.includes(n), s = { yaw: 0, roll: 0, fall: 0, bob: 0 };
   function update(q, dt, t) {
     const crash = q.crashed > 0;
     s.fall = damp(s.fall, crash ? 1 : 0, crash ? 9 : 30, dt);
@@ -90,8 +89,8 @@ export function makeRider(castSource, boardSource, look = {}) {
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
     const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
-    const byFoot = look.who === undefined || look.who === 'classic';                                             // the others use their hands, or their mouth
-    P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : look.who === 'drako' ? POSES.roar : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, 1)), byFoot ? up : up * (.55 + .45 * out));
+    const byFoot = look.who === undefined || look.who === 'classic';                                             // the others use their hands
+    P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, 1)), byFoot ? up : up * (.55 + .45 * out));
     const buzz = Math.sin(s.bob) * .004 + Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
 
@@ -141,15 +140,6 @@ export function makeRider(castSource, boardSource, look = {}) {
       put('hand' + k, cur['forearm' + k].clone());
     });
 
-    if (has('drako_tail')) {                   // counterweight: swings out of a turn, and is never quite still
-      let q0 = cur.hips.clone().multiply(turn(0, -P.hip * .62, 0));
-      for (let i = 1; i <= 4; i++) { q0 = q0.multiply(turn(-.05 - .10 * (i > 2) - q.tuck * .05, Math.sin(t * 2.3 - i * .9) * .13 + q.lean * .16, 0)); put('tail' + i, q0.clone()); }
-    }
-    if (has('drako_wings')) {                  // folded back, half open to brake or slide, wide on a boost
-      const open = crash ? .9 : q.nitro > 0 ? 1 : Math.max(q.brake * .7, q.slide * .55, .06 + q.push * .1); s.wing = damp(s.wing, open, open > s.wing ? 10 : 5, dt);
-      const beat = Math.sin(t * (q.nitro > 0 ? 13 : 2.1)) * (q.nitro > 0 ? .20 : .03), f = 1 - s.wing;
-      for (const [k, w] of [['L', 1], ['R', -1]]) { const a = cur.chest.clone().multiply(turn(0, w * (1.12 * f + .10), w * (beat - .18 * f - 1.75 * q.tuck * f))); put('wing' + k, a); put('tip' + k, a.clone().multiply(turn(0, w * .30 * f, w * (beat * .6 - (1.75 - 1.1 * q.tuck) * f)))); }
-    }
     if (has('kage_scarf')) {                   // hangs when slow, streams when fast
       const wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, .02, wind), lerp(-.22, -1, wind)); if (crash) aimed.set(.3, .2, -1);
       for (let i = 1; i <= 3; i++) {

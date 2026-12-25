@@ -14,16 +14,9 @@ mid = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
 both = lambda fn: [fn(1), fn(-1)]
 
 # Extra bones, hanging off the old ones. Nothing in the old poses moves them; src/rider.js does.
-TAIL = [(0, .10, .93), (0, .27, .80), (0, .47, .70), (0, .69, .68), (0, .92, .77)]
 SCARF = [(0, .085, 1.50), (0, .28, 1.50), (0, .50, 1.49), (0, .74, 1.47)]
-WING = [(.055, .115, 1.37), (.40, .25, 1.72), (1.00, .33, 1.62)]
-for i in range(4):
-    BONES[f'tail{i + 1}'] = (TAIL[i], TAIL[i + 1], f'tail{i}' if i else 'hips')
 for i in range(3):
     BONES[f'scarf{i + 1}'] = (SCARF[i], SCARF[i + 1], f'scarf{i}' if i else 'neck')
-for side, sx in (('L', 1), ('R', -1)):
-    BONES[f'wing{side}'] = (m(WING[0], sx), m(WING[1], sx), 'chest')
-    BONES[f'tip{side}'] = (m(WING[1], sx), m(WING[2], sx), f'wing{side}')
 
 ARMS = ['upperarmL', 'upperarmR', 'forearmL', 'forearmR', 'handL', 'handR']
 LEGS = ['thighL', 'thighR', 'shinL', 'shinR']
@@ -212,137 +205,6 @@ def spark():
     recolour(o, kit, lambda p: p.z > .172, [((0, 0, .172), (0, 0, 1))])
     skin(o, ['footL', 'footR', 'shinL', 'shinR'], .03)
     return out + [o]
-
-
-# ---------------------------------------------------------------- Drako: a dragon in board shorts
-
-def drako():
-    scale, belly, horn, kit = mat('scale', (.035, .30, .16), .5), mat('belly', (.72, .60, .30), .6), mat('horn', (.80, .73, .55), .4), mat('kit', (.85, .20, .03), .6)
-    eye, dark = mat('eyeglow', (1, .38, .02), .3), mat('dark', (.015, .015, .015), .6)
-    out = []
-    c = Clay((-.74, -.34, .82), (.74, .20, 1.86), .0092)            # body, arms and head in one skin
-    c.ell((0, .0, 1.33), (.180, .125, .185))
-    c.ell((0, .0, 1.08), (.150, .115, .23), .05)
-    c.cap((-.13, .005, 1.41), (.13, .005, 1.41), .078, .078, .04)
-    c.cap((0, .02, 1.42), (0, -.005, 1.62), .078, .066, .03)
-    c.ell((0, .000, 1.700), (.088, .100, .086), .03)                # skull
-    c.ell((0, -.115, 1.672), (.062, .100, .044), .035)              # snout
-    c.ell((0, -.175, 1.680), (.044, .040, .032), .02)
-    both(lambda s: c.ell((s * .026, -.205, 1.704), (.014, .016, .012), .012))
-    c.ell((0, -.095, 1.618), (.050, .088, .026), .016)              # jaw
-    both(lambda s: c.ell((s * .050, -.055, 1.742), (.030, .042, .020), .015))      # brows
-    both(lambda s: c.ell((s * .086, .010, 1.665), (.022, .044, .034), .02))
-    both(lambda s: c.ell(m((.195, .008, 1.39), s), (.070, .066, .070), .03))
-    both(lambda s: c.cap(m(SH, s), m(EL, s), .058, .046, .02))
-    both(lambda s: c.cap(m(EL, s), m(WR, s), .052, .034, .02))
-    both(lambda s: c.cap(m(WR, s), m(HA, s), .036, .042, .02))
-    for dx, dy, dz in ((.050, -.050, -.055), (.066, -.010, -.070), (.060, .030, -.062)):
-        both(lambda s: c.cap(m(HA, s), m((HA[0] + dx, HA[1] + dy, HA[2] + dz), s), .024, .015, .012))
-    o = c.mesh('drako_body', scale, 9000)
-    recolour(o, belly, lambda p: p.y < -.045 and abs(p.x) < .088 and p.z < 1.50, [((.088, 0, 0), (1, 0, 0)), ((-.088, 0, 0), (1, 0, 0))])
-    skin(o, ['hips', 'spine', 'chest', 'neck', 'head'] + ARMS, .024)
-    out.append(o)
-
-    c = Clay((-.26, -.2, .06), (.26, .19, .80), .0088)              # legs
-    both(lambda s: c.cap(m((HIP[0], HIP[1], .80), s), m(KN, s), .092, .070, .03))
-    both(lambda s: c.cap(m(KN, s), m(AN, s), .070, .042, .03))
-    both(lambda s: c.ell(m((.110, .040, .36), s), (.058, .062, .12), .03))
-    c.cut(np.where(c.p[..., 2] < .80, .009 - np.abs(c.p[..., 0]), -1))
-    out.append(moulded(c, 'drako_legs', scale, 3400, LEGS, .035))
-    c = Clay((-.22, -.27, -.01), (.22, .11, .16), .0065)            # feet: three toes
-    both(lambda s: c.cap(m((.112, .045, .045), s), m((.120, -.075, .042), s), .042, .050, .02))
-    both(lambda s: c.cap(m((.112, .02, .06), s), m((.112, .012, .125), s), .046, .046, .02))
-    for dx, dy in ((-.034, -.180), (.006, -.205), (.046, -.180)):
-        both(lambda s: c.cap(m((.120 + dx * .6, -.09, .036), s), m((.122 + dx, dy, .024), s), .028, .020, .012))
-    c.cut(.002 - c.p[..., 2])
-    out.append(moulded(c, 'drako_feet', scale, 2200, ['footL', 'footR'], .05))
-
-    c = Clay((-.29, -.2, .40), (.29, .21, 1.08), .0088)             # board shorts
-    c.ell((0, .005, .955), (.164, .120, .115))
-    both(lambda s: c.cap(m(HIP, s), m((.112, -.008, .47), s), .108, .104, .03))
-    c.cloth(.007, 7.7)
-    c.cut(.50 + .01 * np.sin(c.p[..., 0] * 30) - c.p[..., 2])
-    c.cut(c.p[..., 2] - 1.025)
-    c.cut(np.where(c.p[..., 2] < .82, .008 - np.abs(c.p[..., 0]), -1))
-    out.append(moulded(c, 'drako_shorts', kit, 3400, ['hips', 'spine', 'thighL', 'thighR'], .035))
-
-    pts = [Vector(p) for p in TAIL]                                 # tail, with a blade at the end
-    c = Clay((-.16, .02, .54), (.16, 1.12, 1.06), .0095)
-    for i, (a, b) in enumerate(zip(pts, pts[1:])):
-        c.cap(a, b, (.088, .068, .050, .034)[i], (.068, .050, .034, .018)[i], .02)
-    o = c.mesh('tail', scale, 2600)
-    skin(o, ['tail1', 'tail2', 'tail3', 'tail4'], .05)
-    tail = [o]
-    blade = obj_from('blade', [(0, .87, .75), (.085, .97, .80), (0, 1.13, .87), (-.085, .97, .80), (0, .98, .84), (0, .98, .775)],
-                     [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)], [kit], smooth=False)
-    tail.append(rigid(blade, 'tail4'))
-    out.append(part('drako_tail', tail))
-
-    bits = []
-    def spike(p, d, r, h, material, bone, bend=None):
-        a, b = Vector(p), Vector(p) + Vector(d).normalized() * h
-        if bend:
-            k = a.lerp(b, .55) + Vector(bend)
-            bits.append(rigid(shell(a, k, (r * 2, r * 2), (r * 1.25, r * 1.25), material, 0, 9), bone))
-            bits.append(rigid(shell(k, b, (r * 1.25, r * 1.25), (.002, .002), material, 0, 9), bone))
-        else:
-            bits.append(rigid(shell(a, b, (r * 2, r * 2), (.002, .002), material, 0, 7), bone))
-    for s in (1, -1):
-        spike((s * .052, .030, 1.765), (s * .35, .75, .75), .021, .25, horn, 'head', (0, .035, -.015))
-        spike((s * .088, .020, 1.700), (s * .85, .55, .10), .014, .11, horn, 'head')
-        spike((s * .080, .010, 1.650), (s * .8, .6, -.25), .011, .08, horn, 'head')
-        for y in (-.150, -.105):
-            spike((s * (.036 if y < -.12 else .044), y - .02, 1.648), (0, 0, -1), .006, .022, horn, 'head')
-        bits.append(rigid(ball((s * .052, -.078, 1.716), (.018, .014, .015), eye), 'head'))
-        bits.append(rigid(ball((s * .055, -.0905, 1.716), (.0035, .004, .013), dark, 8), 'head'))
-        for dx, dy, dz in ((.050, -.050, -.055), (.066, -.010, -.070), (.060, .030, -.062)):
-            e = (HA[0] + dx, HA[1] + dy, HA[2] + dz)
-            spike(m(e, s), (s * dx, dy, dz), .012, .036, horn, 'handL' if s > 0 else 'handR')
-        for dx, dy in ((-.034, -.190), (.006, -.215), (.046, -.190)):
-            spike(m((.122 + dx, dy, .026), s), (s * dx * .3, -1, -.25), .012, .036, horn, 'footL' if s > 0 else 'footR')
-    for y, z, h, bone in ((-.02, 1.785, .05, 'head'), (.055, 1.775, .065, 'head'), (.105, 1.70, .065, 'head'), (.095, 1.58, .06, 'neck'), (.115, 1.47, .06, 'chest'),
-                          (.130, 1.36, .06, 'chest'), (.125, 1.24, .055, 'spine'), (.115, 1.12, .05, 'spine')):
-        spike((0, y - .012, z), (0, .75, .6), .016, h, kit, bone)
-    for i in range(1, 4):
-        p = pts[i]
-        spike((0, p.y, p.z + (.06, .045, .03)[i - 1]), (0, .4, 1), .014, .05, kit, f'tail{i + 1}')
-    out.append(part('drako_bits', bits))
-
-    wings = []
-    for s, side in ((1, 'L'), (-1, 'R')):
-        A, W = Vector(m(WING[0], s)), Vector(m(WING[1], s))
-        tips = [Vector(m(p, s)) for p in ((1.02, .33, 1.63), (.98, .40, 1.24), (.70, .37, 1.00), (.34, .24, .97))]
-        low = Vector(m((.05, .12, 1.14), s))
-        v, f = [], []
-        def web(o0, a, b, sag, n=7):                                # membrane between two ribs from o0, with a scalloped edge
-            start = len(v)
-            for i in range(n + 1):
-                for j in range(n + 1):
-                    r, t = i / n, j / n
-                    e = a.lerp(b, t)
-                    e = e.lerp(o0, sag * 4 * t * (1 - t))
-                    p = o0.lerp(e, r)
-                    p.y += .030 * math.sin(math.pi * t) * r
-                    v.append(p)
-            for i in range(n):
-                for j in range(n):
-                    q = start + i * (n + 1) + j
-                    f.append((q, q + 1, q + n + 2, q + n + 1))
-        web(W, tips[0], tips[1], .13); web(W, tips[1], tips[2], .14); web(W, tips[2], tips[3], .14); web(W, tips[3], low, .06); web(W, low, A, 0)
-        o = obj_from('web', v, f, [kit])
-        skin(o, [f'wing{side}', f'tip{side}'], .16)
-        wings.append(o)
-        arm = shell(A, W, (.050, .050), (.034, .034), scale, 0, 9)
-        wings.append(rigid(arm, f'wing{side}'))
-        wings.append(rigid(ball(W, (.024, .024, .024), scale, 10), f'wing{side}'))
-        for t in tips:
-            o = shell(W, t, (.026, .026), (.005, .005), scale, 0, 7)
-            skin(o, [f'wing{side}', f'tip{side}'], .16)
-            wings.append(o)
-        o = shell(W, W + Vector((s * .02, -.03, .09)), (.022, .022), (.002, .002), horn, 0, 7)
-        wings.append(rigid(o, f'wing{side}'))
-    out.append(part('drako_wings', wings))
-    return out
 
 
 # ---------------------------------------------------------------- Kage: ninja
@@ -647,7 +509,7 @@ def squeeze(path):
 
 
 if __name__ == '__main__':
-    parts = rider_parts() + classic() + spark() + drako() + kage() + volt() + bones()
+    parts = rider_parts() + classic() + spark() + kage() + volt() + bones()
     for o in parts:
         n = sum(len(p.vertices) - 2 for p in o.data.polygons)
         print(f'PART {o.name}: {n}')

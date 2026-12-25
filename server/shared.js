@@ -55,7 +55,7 @@ export function makeShared({ players, track, seed, goAt }) {
   return {
     humans, rivals, cars, cans, goAt,
     // What a device needs to set the race up, or to find its way back into it.
-    grid: id => ({ t: 'grid', goAt, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
+    grid: id => ({ t: 'grid', goAt, road: track.id, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
       cars: cars.map(c => ({ ...c })), at: t, taken: cans.flatMap((c, i) => c.taken ? [i] : []), you: person(id) && t > goAt ? pack(person(id).raw) : null }),
 
     step(now) {

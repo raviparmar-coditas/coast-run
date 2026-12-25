@@ -1,12 +1,12 @@
-// Fire, smoke, sparks and flying powers. Only for the eye: who gets hit is decided in fight.js.
+// Flames, smoke, sparks and flying powers. Only for the eye: who gets hit is decided in fight.js.
 import * as THREE from 'three';
 import { CAST } from './cast.js';
 import { makeFlame } from './world.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = x => (Math.random() - .5) * 2 * x;
 // The colours of each rider's boost flame, and of their power: hot, then cooler.
-const FLAME = { flame: undefined, aura: [[2.2, 1.3, .12], [3, 2.7, 1.4]], fire: [[2.5, .55, .05], [3, 1.9, .5]], smoke: [[.75, .10, 1.5], [1.6, .7, 2.6]], sparks: [[.1, 1.1, 2.3], [2, 2.8, 3]], ghost: [[.10, 1.8, .35], [1.3, 2.8, 1.4]] };
-const HUE = { classic: [[1, .95, .85], [1, .8, .5]], spark: [[1.6, 1.9, 2.8], [.25, .75, 2.8]], drako: [[3, 1.7, .35], [2.1, .28, .03]], kage: [[2, 2.1, 2.4], [.55, .12, 1.1]], volt: [[2.2, 2.8, 3], [.1, 1.0, 2.6]], bones: [[1.5, 2.8, 1.6], [.08, 1.5, .3]] };
+const FLAME = { flame: undefined, aura: [[2.2, 1.3, .12], [3, 2.7, 1.4]], smoke: [[.75, .10, 1.5], [1.6, .7, 2.6]], sparks: [[.1, 1.1, 2.3], [2, 2.8, 3]], ghost: [[.10, 1.8, .35], [1.3, 2.8, 1.4]] };
+const HUE = { classic: [[1, .95, .85], [1, .8, .5]], spark: [[1.6, 1.9, 2.8], [.25, .75, 2.8]], kage: [[2, 2.1, 2.4], [.55, .12, 1.1]], volt: [[2.2, 2.8, 3], [.1, 1.0, 2.6]], bones: [[1.5, 2.8, 1.6], [.08, 1.5, .3]] };
 export const flameFor = who => makeFlame(...(FLAME[CAST[who].boost] ?? []));
 
 export function makeEffects(scene, lite = false) {
@@ -41,12 +41,12 @@ export function makeEffects(scene, lite = false) {
   // b throws their power. victim: the body it flies at, or null for straight ahead (side: which way they turned if nobody is ahead).
   function power(b, q, victim) {
     const who = b.who; if (who === 'classic') return; ahead(b);
-    if (who === 'drako') { bone(b, 'head', from).addScaledVector(dir, .2); from.y += .03; } else bone(b, 'handL', from).add(bone(b, 'handR', to)).multiplyScalar(.5);
+    bone(b, 'handL', from).add(bone(b, 'handR', to)).multiplyScalar(.5);
     if (victim) { bone(victim, 'chest', to); to.addScaledVector(ahead(victim), .06 * q.v); } else to.copy(from).addScaledVector(ahead(b), 12);
     const long = Math.max(.5, from.distanceTo(to)), aim = V().subVectors(to, from).normalize(), base = ahead(b, V()).multiplyScalar(q.v);
     if (who === 'volt') { const hand = from.clone(); for (let i = 0; i < 3; i++) zap(hand, V().copy(to).add(V(rnd(.15), rnd(.2), rnd(.15))), .05 - i * .012, .12 + i * .05); burst(to, who, 10); return; }
-    const speed = who === 'drako' ? 17 : 30, one = (mesh, spread = 0) => { if (mesh) { mesh.position.copy(from); scene.add(mesh); } shots.push({ who, mesh, p: from.clone(), v: aim.clone().applyAxisAngle(V(0, 1, 0), spread).multiplyScalar(speed).add(base), life: who === 'drako' ? .42 : Math.min(.5, long / speed + .04), owed: 0, aim, base, from: b }); };
-    if (who === 'spark') one(new THREE.Mesh(orbGeo, orbMat)); if (who === 'kage') for (const a of [-.05, 0, .05]) one(new THREE.Mesh(star, steel), a); if (who === 'bones') { const s = new THREE.Sprite(skull); s.scale.setScalar(.75); one(s); } if (who === 'drako') one(null);
+    const speed = 30, one = (mesh, spread = 0) => { mesh.position.copy(from); scene.add(mesh); shots.push({ who, mesh, p: from.clone(), v: aim.clone().applyAxisAngle(V(0, 1, 0), spread).multiplyScalar(speed).add(base), life: Math.min(.5, long / speed + .04), owed: 0, base }); };
+    if (who === 'spark') one(new THREE.Mesh(orbGeo, orbMat)); if (who === 'kage') for (const a of [-.05, 0, .05]) one(new THREE.Mesh(star, steel), a); if (who === 'bones') { const s = new THREE.Sprite(skull); s.scale.setScalar(.75); one(s); }
   }
   function burst(p, who, n = 16) { const [hot, cool] = HUE[who] ?? HUE.classic; for (let i = 0; i < (lite ? n / 2 : n); i++) dot(p, vel.set(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(1.5 + Math.random() * 4.5), { span: .28 + Math.random() * .25, from: hot, to: cool, s0: .22, s1: .04, drag: 4 }); dot(p, vel.set(0, 0, 0), { span: .16, from: hot, to: cool, s0: .6, s1: 1.5, a: .7 }); }
 
@@ -58,26 +58,22 @@ export function makeEffects(scene, lite = false) {
     if (b.root.visible && x > .05) {
       ahead(b); const go = q.v;
       if (kind === 'aura') for (let n = owe(b, 'a', 85, dt); n > 0; n--) { const a = Math.random() * 6.3; bone(b, 'hips').add(V(Math.cos(a) * .42, -.75 + Math.random() * 1.1, Math.sin(a) * .42)); dot(at, vel.copy(dir).multiplyScalar(go * .93).add(V(0, 2.6 + Math.random() * 1.6, 0)), { span: .34, from: [1.5, 1.0, .18], to: [1.1, .35, .02], s0: .34, s1: .08, a: .42, drag: .2 }); }
-      if (kind === 'fire') for (let n = owe(b, 'f', 95, dt); n > 0; n--) { bone(b, 'head').addScaledVector(dir, .22); at.y -= .02; dot(at, vel.copy(dir).multiplyScalar(go + 7 + Math.random() * 3).add(V(rnd(.7), rnd(.5) + .2, rnd(.7))), { span: .30, from: [3, 1.8, .4], to: [1.8, .18, .02], s0: .08, s1: .50, a: .55, drag: 2, rise: 2 }); }
       if (kind === 'smoke') for (let n = owe(b, 's', 60, dt); n > 0; n--) { bone(b, 'hips').add(V(rnd(.25), rnd(.5) - .1, rnd(.25))); dot(at, vel.copy(dir).multiplyScalar(go * .35).add(V(rnd(.6), .4, rnd(.6))), { span: .75, from: [.30, .07, .50], to: [.05, .03, .10], s0: .35, s1: 1.05, a: .55, add: .15, drag: 2.5 }); }
       if (kind === 'sparks') { for (let n = owe(b, 'e', 60, dt); n > 0; n--) { bone(b, Math.random() < .5 ? 'chest' : 'hips').add(V(rnd(.3), rnd(.5), rnd(.3))); dot(at, vel.copy(dir).multiplyScalar(go * .8).add(V(rnd(3), rnd(3) + 1, rnd(3))), { span: .22, from: hot, to: cool, s0: .10, s1: .02, drag: 1 }); }
         if (owe(b, 'z', 13, dt)) zap(bone(b, ['handL', 'handR', 'head', 'footL'][Math.random() * 4 | 0], V()), bone(b, ['chest', 'hips', 'handR'][Math.random() * 3 | 0], V()).add(V(rnd(.5), rnd(.5), rnd(.5))), .018, .07); }
       if (kind === 'ghost') for (let n = owe(b, 'g', 80, dt); n > 0; n--) { bone(b, Math.random() < .4 ? 'chest' : Math.random() < .5 ? 'head' : 'hips').add(V(rnd(.2), rnd(.25) + .05, rnd(.2))); dot(at, vel.copy(dir).multiplyScalar(go * .72).add(V(rnd(.4), 1.5, rnd(.4))), { span: .42, from: [.35, 1.8, .5], to: [.02, .45, .25], s0: .30, s1: .06, a: .45, drag: .8, rise: 2 }); }
     }
     // gathering strength before a power: the warning
-    if (b.root.visible && b.who !== 'classic' && q.load > .02 && q.kick < .3) for (let n = owe(b, 'c', 90, dt); n > 0; n--) { ahead(b); if (b.who === 'drako') bone(b, 'head').addScaledVector(dir, .2); else bone(b, 'handL').add(bone(b, 'handR', to)).multiplyScalar(.5); const o = V(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(.5); at.add(o); dot(at, vel.copy(dir).multiplyScalar(q.v).addScaledVector(o, -5), { span: .17, from: cool, to: hot, s0: .07, s1: .20, drag: 0 }); }
+    if (b.root.visible && b.who !== 'classic' && q.load > .02 && q.kick < .3) for (let n = owe(b, 'c', 90, dt); n > 0; n--) { ahead(b); bone(b, 'handL').add(bone(b, 'handR', to)).multiplyScalar(.5); const o = V(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(.5); at.add(o); dot(at, vel.copy(dir).multiplyScalar(q.v).addScaledVector(o, -5), { span: .17, from: cool, to: hot, s0: .07, s1: .20, drag: 0 }); }
   }
 
   function update(dt) {
     for (let i = shots.length - 1; i >= 0; i--) {
-      const s = shots[i]; s.life -= dt; s.p.addScaledVector(s.v, dt); s.owed += dt * (s.who === 'drako' ? 170 : 75) * (lite ? .5 : 1);
+      const s = shots[i]; s.life -= dt; s.p.addScaledVector(s.v, dt); s.owed += dt * 75 * (lite ? .5 : 1);
       const [hot, cool] = HUE[s.who];
-      for (; s.owed > 1; s.owed--) {
-        if (s.who === 'drako') { if (s.life > .12) { ahead(s.from); bone(s.from, 'head').addScaledVector(dir, .22); dot(at, vel.copy(s.aim).multiplyScalar(17 + Math.random() * 6).add(s.base).add(V(rnd(1.3), rnd(1), rnd(1.3))), { span: .5, from: hot, to: cool, s0: .12, s1: .95, a: .6, drag: .6, rise: 1.5 }); } }
-        else dot(at.copy(s.p).add(V(rnd(.06), rnd(.06), rnd(.06))), vel.copy(s.base).multiplyScalar(.9).add(V(rnd(.5), rnd(.5), rnd(.5))), { span: .26, from: hot, to: cool, s0: s.who === 'kage' ? .10 : .34, s1: .03, a: .6 });
-      }
-      if (s.mesh) { s.mesh.position.copy(s.p); if (s.who === 'kage') s.mesh.rotation.y += dt * 34; if (s.who === 'spark') s.mesh.scale.setScalar(1 + .25 * Math.sin(s.life * 70)); }
-      if (s.life <= 0) { if (s.mesh) scene.remove(s.mesh); shots.splice(i, 1); }
+      for (; s.owed > 1; s.owed--) dot(at.copy(s.p).add(V(rnd(.06), rnd(.06), rnd(.06))), vel.copy(s.base).multiplyScalar(.9).add(V(rnd(.5), rnd(.5), rnd(.5))), { span: .26, from: hot, to: cool, s0: s.who === 'kage' ? .10 : .34, s1: .03, a: .6 });
+      s.mesh.position.copy(s.p); if (s.who === 'kage') s.mesh.rotation.y += dt * 34; if (s.who === 'spark') s.mesh.scale.setScalar(1 + .25 * Math.sin(s.life * 70));
+      if (s.life <= 0) { scene.remove(s.mesh); shots.splice(i, 1); }
     }
     for (const m of bolts) if (m.visible) { m.life -= dt; m.material.opacity = Math.max(0, m.life / m.span); m.visible = m.life > 0; }
     for (let i = 0; i < N; i++) {

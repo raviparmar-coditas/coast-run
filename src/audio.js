@@ -34,7 +34,7 @@ export function makeAudio() {
       src.stop(t + 2);
     },
     power(who) {                               // [wave, from Hz, to Hz, seconds, loudness], and how much rushing air
-      if (!ctx) return; const S = { spark: [['sine', 240, 980, .28, .5], .3], drako: [['sawtooth', 95, 50, .45, .35], 1.1], kage: [['triangle', 2600, 1700, .14, .3], .35], volt: [['square', 1500, 90, .20, .25], .5], bones: [['sine', 620, 210, .5, .5], .25] }[who]; if (!S) return;
+      if (!ctx) return; const S = { spark: [['sine', 240, 980, .28, .5], .3], kage: [['triangle', 2600, 1700, .14, .3], .35], volt: [['square', 1500, 90, .20, .25], .5], bones: [['sine', 620, 210, .5, .5], .25] }[who]; if (!S) return;
       const [[wave, a, b, secs, loud], air] = S, o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
       o.type = wave; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + secs); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.001, t + secs); o.connect(g).connect(master); o.start(); o.stop(t + secs + .02);
       const n = chain('bandpass', who === 'kage' || who === 'volt' ? 3200 : 700, .8); n.g.gain.setValueAtTime(air, t); n.g.gain.exponentialRampToValueAtTime(.001, t + secs * 1.2); n.src.stop(t + secs * 1.3);

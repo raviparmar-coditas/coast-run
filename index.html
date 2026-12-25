@@ -77,17 +77,19 @@
   #fform { display: flex; flex-direction: column } #friends.invited #fcreate { order: 2; background: rgba(255,255,255,.18); color: #fff } .invited .forcode { margin-top: 18px } #friends.invited #fjoin { background: #ffc56b; color: #1b140a }
   #froom { display: flex; flex-wrap: wrap; gap: 28px 64px } #fcodebig { font-size: clamp(56px, 9vw, 104px); font-weight: 700; line-height: 1; letter-spacing: .08em; color: #ffc56b } #finvite { margin-top: 14px; max-width: 420px } #flink { display: block; overflow-wrap: anywhere; font-weight: 600; margin: 4px 0 12px; -webkit-user-select: text; user-select: text } #fqr { display: block; width: 190px; border-radius: 12px; margin-bottom: 12px; image-rendering: pixelated }
   #flist { list-style: none; padding: 0; font-size: 21px; min-width: 240px; margin: 6px 0 18px } #flist li { padding: 5px 0 } #flist small { opacity: .75; margin-left: 10px; font-size: 15px } .fgo { display: flex; gap: 10px; margin-top: 14px } #fnote { min-height: 1.5em; margin-top: 18px; color: #ffc56b; font-weight: 600 }
-  /* choosing a rider */
-  .picker .tiles { display: grid; grid-template-columns: repeat(6, 104px); gap: 10px } .picker button { padding: 0; border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.12); cursor: pointer; touch-action: manipulation }
-  .picker img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover } .picker b { display: block; padding: 3px 0 7px; text-align: center; font-size: 15px; font-weight: 600 }
-  .picker button[aria-pressed=true] { background: #ffc56b; color: #1b140a; box-shadow: 0 0 0 3px #ffc56b } .picker button:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
-  .picker .about { margin: 10px 0 0 !important; font-size: 18px; font-weight: 600; min-height: 1.5em } #title { margin-bottom: 20px } #title[hidden] { display: none }
-  .home #panel { cursor: default; background: linear-gradient(90deg, rgba(20,15,9,.86), rgba(20,15,9,.55) 40%, rgba(20,15,9,0) 70%); padding: 0 5vw 6vh } .home #panel h1 { font-size: clamp(44px, 8vw, 100px); margin-bottom: 22px } .home #keys { max-width: 560px } .home #pgo { font-size: 16px }
+  /* choosing a rider and a road */
+  .picker .tiles { display: flex; gap: 10px } .picker button { position: relative; padding: 0; border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.12); cursor: pointer; text-align: left; transition: background .15s; touch-action: manipulation; flex: none }
+  .picker img { display: block; width: 100%; object-fit: cover } .picker .who button { width: 86px } .picker .who img { height: 86px } .picker .who b { display: block; padding: 3px 0 6px; text-align: center; font-size: 14px; font-weight: 600 }
+  .picker .road button { width: 178px } .picker .road img { height: 92px } .picker .road b { display: block; padding: 6px 10px 0; font-size: 16px } .picker .road small { display: block; padding: 0 10px 7px; font-size: 13px; opacity: .85; min-height: 1.4em }
+  .picker button[aria-pressed=true] { background: #ffc56b; color: #1b140a; box-shadow: 0 0 0 3px #ffc56b } .picker button:focus-visible { outline: 3px solid #fff; outline-offset: 3px } .picker button:disabled:not([aria-pressed=true]) { opacity: .4; cursor: default } .picker button:disabled { cursor: default }
+  .picker .about { margin: 9px 0 14px !important; font-weight: 600; min-height: 1.5em } #title { margin-bottom: 20px } #title[hidden] { display: none }
+  .home #panel { cursor: default; background: linear-gradient(90deg, rgba(20,15,9,.88), rgba(20,15,9,.62) 38%, rgba(20,15,9,0) 68%); padding: 0 5vw 6vh } .home #panel h1 { font-size: clamp(44px, 7vw, 88px); margin-bottom: 18px } .home #keys { max-width: 560px } .home #pgo { font-size: 16px; opacity: .9 }
   #menu button.main { background: #ffc56b; color: #1b140a }
-  #flist i.face { width: 46px; height: 46px; border: 3px solid; border-radius: 12px; vertical-align: middle } #flooks { flex-basis: 100% } #flooks > div:first-child { margin-bottom: 8px }
-  @media (max-width: 1000px), (max-height: 560px) { .picker .tiles { grid-template-columns: repeat(6, 72px); gap: 8px } .picker b { font-size: 13px; padding: 2px 0 5px } .picker .about { font-size: 16px } }
-  @media (orientation: portrait) and (max-width: 760px) { .picker .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 340px } .picker img { aspect-ratio: 1.5; object-position: 50% 30% } .home #panel, .home.touch #panel { background: linear-gradient(0deg, rgba(20,15,9,.94), rgba(20,15,9,.72) 46%, rgba(20,15,9,0) 70%) } .home #panel h1 { font-size: 46px; margin-bottom: 14px } .home #pgo { display: none } }
-  @media (max-height: 480px) and (orientation: landscape) { .home #panel h1, .home.touch #panel h1 { font-size: 34px; margin-bottom: 8px } .picker .about { margin-top: 5px !important } #title { margin-bottom: 8px } .home.touch #panel, .home #panel { padding-bottom: 12px } .home #pgo { display: none } .home #menu { margin-bottom: 0 } }
+  #wait { position: fixed; left: 50%; top: 24px; transform: translateX(-50%); padding: 9px 18px; border-radius: 10px; background: rgba(20,15,9,.85); font-weight: 600; z-index: 3 } #wait[hidden] { display: none }
+  #flist i.face { width: 46px; height: 46px; border: 3px solid; border-radius: 12px; vertical-align: middle } #flooks { flex-basis: 100% } #flooks > div:first-child { margin-bottom: 8px } #froad { margin-top: 12px; font-weight: 600 }
+  @media (max-width: 760px), (max-height: 520px) { .picker .tiles { gap: 7px } .picker .who button { width: 64px } .picker .who img { height: 60px } .picker .who b { font-size: 12px; padding: 2px 0 4px } .picker .road button { width: 132px } .picker .road img { height: 58px } .picker .road b { font-size: 14px; padding: 4px 8px 0 } .picker .road small { font-size: 12px; padding: 0 8px 5px } .picker .about { margin: 6px 0 8px !important; font-size: 14px } }
+  @media (orientation: portrait) and (max-width: 760px) { .picker .tiles { overflow-x: auto; scrollbar-width: none; padding: 3px; margin: -3px; touch-action: pan-x } .picker .who .tiles { display: grid; grid-template-columns: repeat(5, 1fr); overflow: visible } .picker .who button { width: auto } .picker .who img { height: auto; aspect-ratio: 1 } .picker .road .tiles { display: grid; grid-template-columns: repeat(2, 1fr) } .picker .road button { width: auto } .home #panel, .home.touch #panel { background: linear-gradient(0deg, rgba(20,15,9,.94), rgba(20,15,9,.72) 46%, rgba(20,15,9,0) 68%) } .home #panel h1 { font-size: 46px } }
+  @media (max-height: 520px) and (orientation: landscape) { .home #panel h1, .home.touch #panel h1 { font-size: 30px; margin-bottom: 6px } #title { margin-bottom: 8px } .home.touch #panel, .home #panel { padding-bottom: calc(env(safe-area-inset-bottom) + 12px) } .home #pgo { display: none } .home #menu { margin-bottom: 0 } .home #menu button { padding: 8px 14px } }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: #14110d; font-size: 20px }
   @media (max-width: 600px) { #mph { font-size: 48px } #score { font-size: 24px } #speed { left: 16px } #points { right: 16px } #race { left: 16px } #place { font-size: 36px } #mult { font-size: 40px } #msg b { font-size: 26px } }
 </style>
@@ -114,7 +116,7 @@
     <span><kbd>←</kbd><kbd>→</kbd>steer</span><span><kbd>↑</kbd>push, then tuck</span><span><kbd>↓</kbd>foot brake</span>
     <span><kbd>space</kbd>slide</span><span><kbd>F</kbd><span id="kname">kick</span></span><span><kbd>E</kbd>boost</span><span><kbd>R</kbd>restart</span><span><kbd>P</kbd>pause</span><span><kbd>G</kbd>ghost</span><span><kbd>M</kbd>sound</span>
   </div></div>
-  <div id="menu" hidden><button id="bride" class="main">Ride solo</button><button id="bfriends">Race friends</button><button id="bhow">How to play</button><button id="blobby">Back to lobby</button><button id="bresume">Carry on</button><button id="brestart">Restart</button><button id="bhome">Change rider</button><button id="bghost">Ghost: on</button><button id="bsound">Sound: on</button><button id="bleave">Leave race</button></div>
+  <div id="menu" hidden><button id="bride" class="main">Ride solo</button><button id="bfriends">Race friends</button><button id="bhow">How to play</button><button id="blobby">Back to lobby</button><button id="bresume">Carry on</button><button id="brestart">Restart</button><button id="bhome">Change rider or road</button><button id="bghost">Ghost: on</button><button id="bsound">Sound: on</button><button id="bleave">Leave race</button></div>
   <div id="pgo">Press any key to ride</div>
 </section>
 <section id="friends" hidden>
@@ -127,11 +129,12 @@
       <div id="finvite"><span id="fhow">Friends scan this, or open</span><b id="flink"></b><img id="fqr" alt="QR code with the link to this room"><button id="fcopy">Copy link</button></div>
       <p id="flonely">Connect this computer to a WiFi network or hotspot to invite others.</p></div>
     <div id="fside"><div>Riders</div><ul id="flist"></ul><p id="fwait" aria-live="polite"></p><div class="fgo"><button class="main" id="fstart">Start race</button><button id="fleave">Leave room</button></div></div>
-    <div id="flooks"><div>Your rider</div><div id="fpicker" class="picker"></div></div>
+    <div id="flooks"><div>Your rider</div><div id="fpicker" class="picker"></div><div id="froad"></div></div>
   </div>
   <p id="fnote" role="status"></p><button id="fback">Back to solo</button>
 </section>
-<div id="loading">Loading the coast…</div>
+<div id="wait" role="status" hidden>Loading the road…</div>
+<div id="loading">Loading…</div>
 <script>addEventListener('error', e => { const l = document.getElementById('loading'); if (l) l.textContent = 'The game could not start. Check your connection and reload, or try an up-to-date Safari or Chrome. (' + (e.message || 'a file failed to load') + ')'; }, true);</script>
 <script type="module" src="src/main.js"></script>
 </body>

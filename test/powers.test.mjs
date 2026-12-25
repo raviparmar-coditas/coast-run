@@ -16,9 +16,9 @@ function duel(who, gap, across, rivalWho) {                       // you, and on
   const hold = () => { if (!r.crashed) Object.assign(r, { s: q.s + gap, v: q.v }); }; r.d = q.d + across; hold();
   return { q, r, run: (secs, input) => { const seen = []; for (let t = 0; t < secs; t += DT) { hold(); seen.push(...stepRace(q, [r], input, DT, flat, [])); } return seen; } };
 }
-test('only Classic, or nobody in particular, kicks', () => { assert.equal(moveOf({}).ahead, F.along); assert.equal(moveOf({ who: 'classic' }).hurt, F.hurt); for (const who of ['spark', 'drako', 'kage', 'volt', 'bones']) assert.equal(moveOf({ who }), POWER); });
+test('only Classic, or nobody in particular, kicks', () => { assert.equal(moveOf({}).ahead, F.along); assert.equal(moveOf({ who: 'classic' }).hurt, F.hurt); for (const who of ['spark', 'kage', 'volt', 'bones']) assert.equal(moveOf({ who }), POWER); });
 test('a power reaches a rider ahead; a kick does not', () => {
-  const p = duel('drako', 9, .4), k = duel('classic', 9, .4); assert.equal(of(p.run(.5, { ...idle, kick: true }), 'kick').length, 1); assert.equal(of(k.run(.5, { ...idle, kick: true }), 'kick').length, 0);
+  const p = duel('spark', 9, .4), k = duel('classic', 9, .4); assert.equal(of(p.run(.5, { ...idle, kick: true }), 'kick').length, 1); assert.equal(of(k.run(.5, { ...idle, kick: true }), 'kick').length, 0);
   assert.ok(p.r.balance < 1 && p.r.hitBy === p.q);
 });
 test('a power needs aim, and does not reach behind you or for ever', () => { for (const [gap, across] of [[9, 2.4], [-5, 0], [POWER.ahead + 1.5, 0]]) assert.equal(of(duel('spark', gap, across).run(.5, { ...idle, kick: true }), 'kick').length, 0, `${gap}, ${across}`); });
@@ -37,14 +37,14 @@ test('on the server a power may reach ahead, a kick may not, and nobody fires fa
   assert.equal(make('kage').strike('ann', 'bob', 1, 20, 20).length, 1); assert.equal(make('classic').strike('ann', 'bob', 1, 20, 20).length, 0); assert.equal(make('kage').strike('bob', 'ann', 1, 20, 20).length, 0);
   const g = make('kage'); g.strike('ann', 'bob', 1, 20, 20); assert.equal(g.strike('ann', 'bob', 1, 20.9, 20.9).length, 0);
 });
-test('powers and kicks win about as often, over whole races', () => {
-  const sum = { classic: 0, drako: 0 }, falls = { classic: 0, drako: 0 }, hits = { classic: 0, drako: 0 }, n = 12;
-  for (const who of ['classic', 'drako']) for (let seed = 1; seed <= n; seed++) {
-    const road = track, rand = mulberry(seed), q = Object.assign(newRide(road), { id: 'me', kit: 0, who, ai: false }), rivals = makeRivals(road, rand), cars = [], cans = placeCans(road), all = [q, ...rivals];
+test('powers and kicks win about as often, over whole races on every road', () => {
+  const sum = { classic: 0, spark: 0 }, falls = { classic: 0, spark: 0 }, hits = { classic: 0, spark: 0 }, n = 12;
+  for (const who of ['classic', 'spark']) for (let seed = 1; seed <= n; seed++) {
+    const road = buildTrack(['coast', 'mountain'][seed % 2]), rand = mulberry(seed), q = Object.assign(newRide(road), { id: 'me', kit: 0, who, ai: false }), rivals = makeRivals(road, rand), cars = [], cans = placeCans(road), all = [q, ...rivals];
     const looks = castFor([q, ...rivals.map(r => ({ id: r.name, kit: r.kit, ai: true }))]); for (const r of rivals) r.who = looks[r.name];
     for (let i = 0; i < 240 / DT && !q.finished; i++) { stepTraffic(cars, q, DT, road, rand); hits[who] += of(stepRace(q, rivals, { ...autopilot(q, road, cars, all), kick: !!target(q, rivals) }, DT, road, cars, cans), 'kick').length; }
     assert.ok(q.finished); sum[who] += place(q, rivals); falls[who] += q.crashes;
   }
-  console.log(`  average place: kick ${(sum.classic / n).toFixed(1)}, power ${(sum.drako / n).toFixed(1)}; falls ${falls.classic}, ${falls.drako}; hits ${hits.classic}, ${hits.drako}`);
-  assert.ok(Math.abs(sum.classic - sum.drako) / n < 1.2);
+  console.log(`  average place: kick ${(sum.classic / n).toFixed(1)}, power ${(sum.spark / n).toFixed(1)}; falls ${falls.classic}, ${falls.spark}; hits ${hits.classic}, ${hits.spark}`);
+  assert.ok(Math.abs(sum.classic - sum.spark) / n < 1.2);
 });

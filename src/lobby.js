@@ -1,13 +1,14 @@
 // The Race friends screen: name, room code, who is here, and the start button. Everything about riding is elsewhere.
 import { qrcode } from '../vendor/qrcode/qrcode.js';
 import { CAST } from './cast.js';
+import { COURSES } from './courses.js';
 import { makePicker } from './picker.js';
 
 const $ = id => document.getElementById(id), NAME = 'coast-run-name', SEAT = 'coast-run-seat';
 export const COLOURS = ['#e9e5da', '#c8543a', '#3c93a3', '#e0507c', '#e3b03a', '#6f9a55'];   // by kit, as the shirts
 const keep = (box, k, v) => { try { if (v === null) box.removeItem(k); else box.setItem(k, v); } catch { } }, recall = (box, k) => { try { return box.getItem(k); } catch { return null; } };
 
-// mine(): the rider you picked. pick(id): you picked another.
+// mine(): the rider and road you picked. pick(what, id): you picked another.
 export function makeLobby({ net, back, mine, pick }) {
   let busy = false; const picker = makePicker($('fpicker'), pick);
   const note = (m = '') => { $('fnote').textContent = m; };
@@ -18,8 +19,8 @@ export function makeLobby({ net, back, mine, pick }) {
   $('fcode').value = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
 
   if ($('fcode').value.length === 4) { $('friends').classList.add('invited'); document.querySelector('.forcode').textContent = 'You are invited to room'; $('fcreate').textContent = 'Or create your own room'; }
-  $('fcreate').addEventListener('click', () => { if (busy) return; wait(true); note('Opening a room…'); net.create(name(), mine()); });
-  $('fform').addEventListener('submit', e => { e.preventDefault(); if (busy) return; const code = $('fcode').value.trim().toUpperCase(); if (code.length !== 4) return note('A room code has four letters.'); wait(true); note('Joining…'); net.join(code, name(), seat()?.code === code ? seat().token : undefined, mine()); });
+  $('fcreate').addEventListener('click', () => { if (busy) return; wait(true); note('Opening a room…'); net.create(name(), mine().who, mine().road); });
+  $('fform').addEventListener('submit', e => { e.preventDefault(); if (busy) return; const code = $('fcode').value.trim().toUpperCase(); if (code.length !== 4) return note('A room code has four letters.'); wait(true); note('Joining…'); net.join(code, name(), seat()?.code === code ? seat().token : undefined, mine().who); });
   $('fstart').addEventListener('click', () => net.start());
   $('fleave').addEventListener('click', () => { keep(sessionStorage, SEAT, null); net.leave(); lobby.show(); });
   $('fback').addEventListener('click', () => { keep(sessionStorage, SEAT, null); net.leave(); lobby.hide(); back(); });
@@ -28,7 +29,7 @@ export function makeLobby({ net, back, mine, pick }) {
   function room(m) {
     const inside = !!m, host = inside && m.host === m.you, here = inside ? m.players.filter(p => p.on).length : 0;
     $('fform').hidden = inside; $('froom').hidden = !inside; $('fback').hidden = inside; if (!inside) return;
-    $('fcodebig').textContent = m.code; picker.show(m.players.find(p => p.id === m.you).who);
+    $('fcodebig').textContent = m.code; picker.show(m.players.find(p => p.id === m.you).who, m.road, !host); $('froad').textContent = host ? `Road: ${COURSES[m.road].name}` : `${m.players.find(p => p.id === m.host).name} picked ${COURSES[m.road].name}`;
     $('fhow').textContent = m.lan ? 'Friends on the same WiFi scan this, or open' : 'Friends scan this, or open';
     const local = /^(localhost|127\.|\[::1\])/.test(location.host), origin = local ? m.lan : location.origin, link = origin && `${origin}/?room=${m.code}`;
     $('finvite').hidden = !link; $('flonely').hidden = !!link;
@@ -46,7 +47,7 @@ export function makeLobby({ net, back, mine, pick }) {
     seated(s) { keep(sessionStorage, SEAT, JSON.stringify({ code: s.code, token: s.token })); },
     failed(m) { if (m.why === 'code') keep(sessionStorage, SEAT, null); lobby.show(m.m); },
     // After a reload in the middle of things: straight back to your seat. An invitation link opens the screen with its code.
-    resume() { const s = seat(); if (s?.code) { net.join(s.code, name(), s.token, mine()); return true; } return !!$('fcode').value; },
+    resume() { const s = seat(); if (s?.code) { net.join(s.code, name(), s.token, mine().who); return true; } return !!$('fcode').value; },
   };
   return lobby;
 }

@@ -8,9 +8,10 @@ import { pack, unpack, ahead } from './wire.js';
 const SEND = .05, BLEND = 20, JUMP = 8, RETRY = 1, GIVE_UP = 12;
 const SMOOTH = ['psi', 'lean', 'steer', 'tuck', 'slide', 'push', 'brake', 'load', 'kick', 'kickAim', 'jolt'], PLAIN = ['v', 'slideDir', 'crashed', 'kickSide', 'joltSide', 'balance', 'shove', 'nitro', 'mercy'];
 
+// track: the road, or a function that gives the road with a certain name.
 // on(kind, message): 'seat', 'room', 'err', 'grid', 'over', 'shut', 'lost', 'back'. now: seconds, any starting point.
-export function makeNet({ url, track, on, now = () => performance.now() / 1000, open = u => new WebSocket(u), release = '' }) {
-  let sock = null, up = false, want = null, seat = null, lostAt = 0, retryAt = 0, pingAt = 0, sentAt = 0, pings = [], inbox = [], race = null;
+export function makeNet({ url, track: roads, on, now = () => performance.now() / 1000, open = u => new WebSocket(u), release = '' }) {
+  let track = typeof roads === 'function' ? roads('coast') : roads, sock = null, up = false, want = null, seat = null, lostAt = 0, retryAt = 0, pingAt = 0, sentAt = 0, pings = [], inbox = [], race = null;
   const net = { room: null, views: [], cars: [], cans: [], get race() { return race; }, get seat() { return seat; }, get up() { return up; } };
   const send = m => { if (up) sock.send(JSON.stringify(m)); };
   const ping = () => { pingAt = now(); send({ t: 'ping', c: pingAt }); };
@@ -47,6 +48,7 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
     inbox.push(m);
   }
   function grid(m) {
+    if (typeof roads === 'function') track = roads(m.road);
     const same = race && race.goAt === m.goAt, me = m.riders.find(r => r.id === seat.id);
     net.cars.splice(0, net.cars.length, ...m.cars.map(c => ({ ...c, from: c.s, at: m.at })));
     if (!same) {
@@ -55,7 +57,7 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
       for (const v of net.views) v.raw = { ...v };
     }
     for (const i of m.taken) net.cans[i].taken = true;
-    if (!same) on('grid', { goAt: m.goAt, me, you: m.you && unpack(m.you) });
+    if (!same) on('grid', { goAt: m.goAt, road: m.road, me, you: m.you && unpack(m.you) });
   }
   function snap(m) {
     if (!race) return;
@@ -69,9 +71,9 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
     }
   }
 
-  net.create = (name, who) => { reset(); want = { t: 'create', name, who }; connect(); };
+  net.create = (name, who, road) => { reset(); want = { t: 'create', name, who, road }; connect(); };
   net.join = (code, name, token, who) => { reset(); want = { t: 'join', code, name, token, who }; connect(); };
-  net.pick = who => { if (want) want.who = who; send({ t: 'who', who }); };
+  net.pick = (what, id) => { if (want && what === 'who') want.who = id; send({ t: what, [what]: id }); };   // your rider ('who'), or as host the 'road'
   net.leave = () => { send({ t: 'leave' }); reset(); };
   net.start = () => send({ t: 'start' });
   net.finish = q => send({ t: 'fin', time: q.time });
