@@ -4,10 +4,10 @@ name: coast-run
 runtime: node22
 
 build:
-  install: npm ci            # no dependencies; the game is static files
+  install: npm ci            # one dependency: ws, for racing friends
 
 services:
   web:
-    start: node server.js    # built-in Node static server, reads PORT
+    start: node server.js    # serves the game and its race rooms, reads PORT
     port: 3000
     healthcheck: /health
