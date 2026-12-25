@@ -33,11 +33,14 @@ export function makeAudio() {
       g.gain.setTargetAtTime(.5, t, .08); g.gain.setTargetAtTime(0, t + .3, .22); f.frequency.exponentialRampToValueAtTime(2600, t + .7);
       src.stop(t + 2);
     },
-    power(who) {                               // [wave, from Hz, to Hz, seconds, loudness], and how much rushing air
-      if (!ctx) return; const S = { spark: [['sine', 240, 980, .28, .5], .3], kage: [['triangle', 2600, 1700, .14, .3], .35], volt: [['square', 1500, 90, .20, .25], .5], bones: [['sine', 620, 210, .5, .5], .25], ren: [['triangle', 700, 2400, .16, .22], .9] }[who]; if (!S) return;
-      const [[wave, a, b, secs, loud], air] = S, o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
-      o.type = wave; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + secs); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.001, t + secs); o.connect(g).connect(master); o.start(); o.stop(t + secs + .02);
-      const n = chain('bandpass', who === 'kage' || who === 'volt' || who === 'ren' ? 3200 : 700, .8); n.g.gain.setValueAtTime(air, t); n.g.gain.exponentialRampToValueAtTime(.001, t + secs * 1.2); n.src.stop(t + secs * 1.3);
+    swing(who) {                               // a weapon through the air: [from Hz, to Hz, seconds, loudness]
+      if (!ctx) return; const [a, b, secs, loud] = { spark: [350, 1500, .22, .9], kage: [1800, 5200, .14, .7], volt: [220, 800, .30, 1.2], bones: [500, 2600, .30, .9], ren: [1200, 4600, .18, .9] }[who] ?? [500, 1800, .2, .7];
+      const { f, g, src } = chain('bandpass', a, 1.6), t = ctx.currentTime; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + secs); g.gain.setValueAtTime(.01, t); g.gain.linearRampToValueAtTime(loud, t + secs * .45); g.gain.exponentialRampToValueAtTime(.001, t + secs * 1.3); src.stop(t + secs * 1.4);
+    },
+    clash(who) {                               // and when it lands: a few ringing notes, [Hz ...], wave, seconds, loudness
+      if (!ctx) return; const S = { spark: [[310, 620, 905], 'triangle', .13, .35], kage: [[2350, 3710, 5230], 'sine', .28, .12], volt: [[95, 190, 1430], 'sawtooth', .24, .22], bones: [[1450, 2290, 3890], 'sine', .45, .12], ren: [[1880, 3010, 4620], 'sine', .50, .13] }[who]; if (!S) return;
+      const [notes, wave, secs, loud] = S, t = ctx.currentTime;
+      notes.forEach((hz, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), long = secs / (1 + i * .5); o.type = wave; o.frequency.setValueAtTime(hz, t); if (who === 'volt') o.frequency.exponentialRampToValueAtTime(hz * .5, t + long); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.001, t + long); o.connect(g).connect(master); o.start(t); o.stop(t + long + .02); });
     },
     smack() {                                  // boot on jacket
       if (!ctx) return;

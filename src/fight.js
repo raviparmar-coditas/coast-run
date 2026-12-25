@@ -1,5 +1,5 @@
-// Fighting, Road Rash style. Riko kicks whoever is beside them. The others use their power (cast.js) the same way:
-// it reaches riders ahead as well, but each hit is weaker and takes longer to come back. Rivals only ever go for people.
+// Fighting, Road Rash style. Riko kicks whoever is beside them. The others swing a weapon (cast.js) the same way:
+// it reaches a little further, but each hit is weaker and takes longer to come back. Rivals only ever go for people.
 // A hit shoves, slows and unbalances. Lose all your balance, or get shoved into the rail, and you fall.
 import { clamp, damp, RAIL, BANK } from './track.js';
 import { knock, trick } from './physics.js';
@@ -24,8 +24,8 @@ export const F = {
 
 // What an attack can do, by who makes it. No rider named: a kick. back, ahead, reach: metres behind, in front and to the side.
 const KICK = { back: F.along, ahead: F.along, near: F.along, reach: F.reach, windup: F.windup, tell: F.tell, wait: F.wait, hurt: F.hurt, shove: F.shove, grudge: F.grudge, temper: F.temper };
-export const POWER = { back: F.along, ahead: 12, near: 8, reach: 1.5, windup: .2, tell: .75, wait: 1.7, hurt: .26, shove: 4.4, grudge: 5, temper: .3 };   // near: how far ahead a rival dares to use it
-export const moveOf = a => a.who && a.who !== 'riko' ? POWER : KICK;
+export const WEAPON = { back: F.along, ahead: 2.8, near: 2.4, reach: 2.1, windup: .2, tell: .6, wait: 1.3, hurt: .28, shove: 5, grudge: 9, temper: .5 };   // near: how far ahead a rival dares to use it
+export const moveOf = a => a.who && a.who !== 'riko' ? WEAPON : KICK;
 
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
 const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
@@ -38,7 +38,7 @@ const nearest = (q, rivals) => rivals.filter(r => !r.crashed && !r.finished && !
   .sort((a, b) => Math.hypot(a.s - q.s, a.d - q.d) - Math.hypot(b.s - q.s, b.d - q.d));
 export const target = (q, rivals) => nearest(q, rivals).find(r => reaches(q, r));
 
-// a's foot (or power) reaches b. True if that was the end of b's balance: the caller knocks them down.
+// a's foot (or weapon) reaches b. True if that was the end of b's balance: the caller knocks them down.
 export function strike(a, b) {
   b.balance = Math.max(0, b.balance - moveOf(a).hurt); b.sore = F.sore; b.shove = a.kickSide * moveOf(a).shove; b.jolt = 1; b.joltSide = a.kickSide;
   b.v *= F.slow; b.hitBy = a; b.hitAgo = F.credit;

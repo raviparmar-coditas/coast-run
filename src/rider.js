@@ -8,6 +8,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, lerp } from './track.js';
 import { CAST } from './cast.js';
 import { surface } from './cloth.js';
+import { arm } from './weapons.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0);
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
@@ -53,9 +54,10 @@ export function makeRider(castSource, boardSource, look = {}) {
   riderModel.traverse(o => { if (every.has(o.name) && !who.parts.includes(o.name)) spare.push(o); }); for (const o of spare) o.removeFromParent();
   const root = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
   root.add(board, body); body.add(riderModel);
+  const weapon = who.weapon && arm(who.weapon, body, look.kit ?? who.own, who.arc);
   const ghost = look.ghost && new THREE.MeshStandardMaterial({ color: 0x4fc3f0, emissive: 0x1f8fc8, emissiveIntensity: .6, transparent: true, opacity: .55, roughness: .4 });
   root.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.name === 'arc') return;
     o.frustumCulled = false; o.castShadow = o.receiveShadow = !ghost;
     if (ghost) { o.material = ghost; o.renderOrder = 2; return; }
     const name = o.material.name, col = look.colours?.[name] ?? who.colours?.[name], fresh = !paint[name]; o.material = paint[name] ??= o.material.clone(); if (!fresh) return;
@@ -65,6 +67,7 @@ export function makeRider(castSource, boardSource, look = {}) {
     surface(o.material, who.accent);
   });
 
+  const GRIP = V(-.058, -.098, 0), palm = [V(.058, -.098, 0), GRIP], thumb = V(0, 0, 1);   // where a weapon lies in each hand, in the rest pose
   const bones = {}, rest = {}; body.updateMatrixWorld(true);
   riderModel.traverse(o => { if (o.isBone) bones[o.name] = o; });
   for (const [n, b] of Object.entries(bones)) rest[n] = { q: b.getWorldQuaternion(Q()), p: b.getWorldPosition(V()) };
@@ -91,8 +94,9 @@ export function makeRider(castSource, boardSource, look = {}) {
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
     const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
-    const byFoot = look.who === undefined || look.who === 'riko';                                             // the others use their hands
-    P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, 1)), byFoot ? up : up * (.55 + .45 * out));
+    const byFoot = !weapon, swing = weapon?.step(q, dt);                                                       // everyone else swings a weapon
+    P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, .6)), up);
+    if (weapon && up > 0) P = { ...P, chest: P.chest - q.kickSide * up * (.45 - .55 * swing.p), t: [P.t[0] - q.kickSide * up * .10 * swing.p, P.t[1], P.t[2]] };   // wind up, then turn into it
     const buzz = Math.sin(s.bob) * .004 + Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
 
@@ -135,13 +139,19 @@ export function makeRider(castSource, boardSource, look = {}) {
       put('foot' + k, footQ);
 
       const hand = V(...P[k]); hand.y += buzz * 2 + crouch; hand.x -= q.lean * .20 * (1 - q.slide) + jolt * .25; hand.y += Math.abs(jolt) * .22;
+      if (weapon) weapon.wrist(i, q, hand);
       const sh = at('upperarm' + k, 'chest', cur.chest, chestP), outward = V(front ? 1 : -1, 0, 0).applyQuaternion(cur.chest);
       const elbow = joint(sh, hand, len.upper, len.fore, outward.multiplyScalar(lerp(.6, 1, q.tuck)).add(V(0, lerp(-.7, .55, q.tuck), 0)).addScaledVector(facing(P.chest), -.35));
       put('upperarm' + k, aim(seg('upperarm' + k, 'forearm' + k), elbow.clone().sub(sh), cur.chest));
       put('forearm' + k, aim(seg('forearm' + k, 'hand' + k), hand.clone().sub(elbow), cur['upperarm' + k]));
-      put('hand' + k, cur['forearm' + k].clone());
+      const n = weapon ? weapon.two ? 1 - i : i === 1 ? 0 : -1 : -1, both = weapon && i === 0 && !weapon.two;       // n: which weapon is in this hand
+      if (n < 0 && !(both && up > .3)) { put('hand' + k, cur['forearm' + k].clone()); return; }
+      const dir = weapon.aim(Math.max(n, 0), q, hand, V(0, 0, 0)), held = aim(thumb, dir, cur['forearm' + k]), bend = held.angleTo(cur['forearm' + k]);
+      put('hand' + k, cur['forearm' + k].clone().slerp(held, Math.min(1, 1.25 / Math.max(bend, .01))));                    // a wrist only bends so far
+      if (n >= 0) weapon.put(n, hand.clone().add(palm[i].clone().applyQuaternion(cur['hand' + k])), dir, q);
     });
 
+    weapon?.trail(q);
     if (who.flow) {                            // a scarf or long hair: hangs when slow, streams when fast
       const f = who.flow, wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, f === 'pony' ? -.18 : -.04, wind), lerp(-.32, -1, wind)); if (crash) aimed.set(.3, .2, -1);
       for (let i = 1; i <= 3; i++) {

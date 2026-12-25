@@ -475,14 +475,12 @@ def ren_bits(P):
         for x in (.060, .105, .150):         # pleats
             out.append(hug(pants, [m(p, s) for p in ((x, -.20, .90), (x + .010, -.20, .66), (x + .006, -.20, .42), (x, -.18, .24))], .007, .004, dark, step=.04))
         out.append(hug(body, ring(m(WR, s), m(HA, s), .40, .08, 14), .050, .003, dark, True, .012, 3))
-    a, b = Vector((.150, -.215, 1.045)), Vector((.235, .42, .845))   # sword at the left hip
+    a, b = Vector((.150, -.215, 1.045)), Vector((.235, .42, .845))   # empty scabbard at the left hip; src/weapons.js puts the sword in the hands
     d = (b - a).normalized()
     def bar(p, q, r, c):
         o = obj_from('bar', *rod(p, q, r, 10), [c])
         o.vertex_groups.new(name='hips').add(list(range(len(o.data.vertices))), 1.0, 'REPLACE')
         out.append(o)
-    bar(a, b, .0165, lac); bar(b - d * .05, b, .0185, steel); bar(a - d * .010, a, .038, steel); bar(a - d * .19, a - d * .010, .0145, kit); bar(a - d * .205, a - d * .19, .0165, steel)
-    for i in range(5):
-        bar(a - d * (.045 + i * .030), a - d * (.034 + i * .030), .0160, white)
+    bar(a, b, .0165, lac); bar(b - d * .05, b, .0185, steel); bar(a, a + d * .035, .0190, steel)
     bar(a + d * .10, a + d * .13, .0195, white)
     return [join('ren_bits', out)]

@@ -303,12 +303,10 @@ def kage():
     c.ell((0, .002, .99), (.164, .125, .060))
     c.cut(np.abs(c.p[..., 2] - .99) - .026)
     bits.append(rigid(c.mesh('belt', kit, 700), 'hips'))
-    a, b = Vector((-.20, .150, 1.12)), Vector((.17, .165, 1.50))    # sword across the back
-    d = (b - a).normalized()
-    bits += [rigid(shell(a, b, (.036, .022), (.036, .022), lac, .006), 'chest'),
-             rigid(shell(b, b + d * .012, (.078, .070), (.078, .070), steel, .004), 'chest'),
-             rigid(shell(b + d * .012, b + d * .19, (.030, .022), (.028, .022), kit, .005), 'chest'),
-             rigid(ball(b + d * .195, (.017, .017, .017), steel, 8), 'chest')]
+    for s, y in ((1, .150), (-1, .176)):                            # two empty scabbards across the back; src/weapons.js puts the blades in the hands
+        a, b = Vector((-.20 * s, y, 1.12)), Vector((.17 * s, y + .015, 1.50))
+        d = (b - a).normalized()
+        bits += [rigid(shell(a, b, (.036, .022), (.036, .022), lac, .006), 'chest'), rigid(shell(b - d * .045, b, (.042, .028), (.042, .028), steel, .004), 'chest'), rigid(shell(a + d * .05, a + d * .09, (.041, .027), (.041, .027), kit, .004), 'chest')]
     out.append(part('kage_bits', bits))
 
     c = Clay((-.17, -.17, 1.40), (.17, .17, 1.60), .0068)           # scarf: a roll round the neck, two long tails
