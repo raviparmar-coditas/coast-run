@@ -23,7 +23,7 @@ function canvas(w, h, draw, { srgb = true, repeat = true } = {}) {
   return t;
 }
 
-function noiseTexture(size = 256) {            // tiles seamlessly; r = fine, g = medium, b = broad
+export function noiseTexture(size = 256) {            // tiles seamlessly; r = fine, g = medium, b = broad
   const r = mulberry(3), data = new Uint8Array(size * size * 4);
   const layer = cells => {
     const grid = Float32Array.from({ length: cells * cells }, r);

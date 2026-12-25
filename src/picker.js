@@ -4,7 +4,7 @@ import { COURSES } from './courses.js';
 
 // pick('who' | 'road', id) is called when something is chosen. note(road): the small line under a road.
 export function makePicker(root, pick, note = () => '') {
-  const tiles = { who: {}, road: {} }, now = { who: 'classic', road: 'coast' }, line = document.createElement('p'); line.className = 'about'; line.setAttribute('aria-live', 'polite');
+  const tiles = { who: {}, road: {} }, now = { who: 'riko', road: 'coast' }, line = document.createElement('p'); line.className = 'about'; line.setAttribute('aria-live', 'polite');
   const row = (what, title, list, art) => {
     const box = document.createElement('div'), group = document.createElement('div'); box.className = `row ${what}`; group.className = 'tiles'; group.setAttribute('role', 'group'); group.setAttribute('aria-label', title);
     for (const [id, x] of Object.entries(list)) {

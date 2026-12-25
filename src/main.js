@@ -18,7 +18,7 @@ import { COURSES, courseId } from './courses.js';
 import { CAST, castFor, riderId } from './cast.js';
 import { makeEffects, flameFor } from './effects.js';
 import { makePicker } from './picker.js';
-import { makeRider, shirtTexture } from './rider.js';
+import { makeRider } from './rider.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
 
@@ -50,19 +50,12 @@ async function setRoad(id) {                   // the newest call wins; an older
   world?.dispose(); track = trackOf(id); world = buildWorld(scene, renderer, track, placeProps(track), models, extra, LITE); return true;
 }
 await setRoad(wish);
-const KIT = [                                  // same order as NAMES in race.js
-  { shirt: shirtTexture('#a8402a', '#f0d9a8', '#8a2a1c', '#5a1c14'), colours: { helmet: 0x1c1c20, stripe: 0xe8a33a, jeans: 0x2e2a26, wheel: 0xe8a33a, skin: 0x5a3422 } },
-  { shirt: shirtTexture('#2f6f7a', '#f2e6c8', '#e07a3a', '#123f48'), colours: { helmet: 0xe9e5da, stripe: 0x2f6f7a, jeans: 0x6b5a44, wheel: 0xe9e5da, skin: 0xb57f5e } },
-  { shirt: shirtTexture('#26262b', '#d8d2c4', '#d63f6a', '#3a3a44'), colours: { helmet: 0xd63f6a, stripe: 0x26262b, jeans: 0x3d4450, wheel: 0xd63f6a, skin: 0x8a5a3e } },
-  { shirt: shirtTexture('#d9a32c', '#26455a', '#f2e6c8', '#17303f'), colours: { helmet: 0x26455a, stripe: 0xd9a32c, jeans: 0x1f2a3a, wheel: 0x3a7ad0, skin: 0xc08a68 } },
-  { shirt: shirtTexture('#4c6b3a', '#efe2bd', '#c9472b', '#2b3f20'), colours: { helmet: 0x4c6b3a, stripe: 0xefe2bd, jeans: 0x4a3a2c, wheel: 0xc9472b, skin: 0x6b4430 } },
-];
-const PLAIN = shirtTexture(); for (const k of KIT) renderer.initTexture(k.shirt);   // upload now, not mid-race
+const WHEELS = [0x1a8f7a, 0xe8a33a, 0xe9e5da, 0xd63f6a, 0x3a7ad0, 0xc9472b];    // by kit
 // A body for every rider in every colour, made when first needed. kit: whose colours. own: their signature colour instead.
 const wardrobe = new Map();
 function bodyFor(kit, who, own) {
   const key = `${kit}/${who}/${own}`; if (wardrobe.has(key)) return wardrobe.get(key);
-  const k = KIT[kit - 1], b = makeRider(models.cast, models.board, who === 'classic' ? { who, ...(k ?? { shirt: PLAIN }) } : { who, kit: own ? undefined : COLOURS[kit], colours: k && { wheel: k.colours.wheel } });
+  const b = makeRider(models.cast, models.board, { who, kit: own ? undefined : COLOURS[kit], colours: { wheel: WHEELS[kit] } });
   b.flame = flameFor(who); b.board.add(b.flame.root); b.root.visible = false; scene.add(b.root); wardrobe.set(key, b); return b;
 }
 let bodies = [], rider = null;                 // by kit
@@ -170,9 +163,9 @@ function lineUpSolo() {                        // you and the five riders you di
   for (const r of rivals) r.who = looks[r.name];
   dress([{ kit: 0, who }, ...rivals], true); wear(bodies[0]);
 }
-function wear(b) { rider = b; rider.root.visible = true; rider.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); $('bkick').textContent = $('kname').textContent = CAST[b.who].move.button; }
+function wear(b) { rider = b; b.near = undefined; for (const o of b.fine) o.visible = true; rider.root.visible = true; rider.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); $('bkick').textContent = $('kname').textContent = CAST[b.who].move.button; }
 function loadGhost() { ghost = AUTO ? null : store.get(own(GHOST)); if (!valid(ghost)) ghost = null; }
-function begin() { if (!$('wait').hidden) return; howTo = false; mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? `${CAST[who].move.button} at ${who === 'classic' ? 'riders beside you' : 'riders ahead of you'}, Boost for speed` : `F to ${CAST[who].move.verb}, E to boost`}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
+function begin() { if (!$('wait').hidden) return; howTo = false; mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? `${CAST[who].move.button} at ${who === 'riko' ? 'riders beside you' : 'riders ahead of you'}, Boost for speed` : `F to ${CAST[who].move.verb}, E to boost`}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
 function restart() {
   if (shared) { if (mode === 'done' && over) toLobby(); return; }
   if (nextGhost) { ghost = nextGhost; nextGhost = null; } taps.k = taps.b = loud = 0; cans = placeCans(track); q = newRide(track); lineUpSolo(); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin();
@@ -188,7 +181,7 @@ function panel(html) {
   $('keys').hidden = mode === 'done' || (mode === 'title' && !howTo); $('bhow').textContent = howTo ? 'Back' : 'How to play'; $('menu').hidden = !shared && mode === 'ride'; $('menu').className = mode === 'title' ? 'title' + (howTo ? ' how' : '') : shared ? 'shared' + (mode === 'done' ? ' end' : '') : mode; $('brestart').textContent = mode === 'done' ? 'Ride again' : 'Restart'; $('pads').hidden = $('pause').hidden = mode !== 'ride' || menu;
   if (shared) $('pgo').textContent = mode === 'ride' ? 'The race goes on while you are here' : over ? '' : 'Waiting for the others…';
   else if (touch.on) $('pgo').textContent = mode === 'title' || mode === 'paused' ? '' : 'Tap to ride again';
-  else $('pgo').textContent = mode === 'title' ? howTo ? '' : '← → rider   ↑ ↓ road   Space to ride' : mode === 'paused' ? 'Press P to carry on' : 'Press Space to ride again';
+  else $('pgo').textContent = mode === 'title' ? howTo ? '' : '← → rider  ·  ↑ ↓ road  ·  Space to ride' : mode === 'paused' ? 'Press P to carry on' : 'Press Space to ride again';
 }
 const clockText = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -197,13 +190,13 @@ const pot = pts => `+${pts}${q.chain > 1 ? `   ×${multiplier(q)}` : ''}`;
 function onEvent(e) {
   if (e.type === 'slide') say(`Slide ${Math.round(e.metres)} m`, 1.3, pot(e.pts));
   if (e.type === 'near') say('Close one', 1.2, pot(e.pts));
-  if (e.type === 'kick') { knowsKick = true; shake = Math.max(shake, .3); if (q.who === 'classic') audio.smack(); audio.thump(); say(`${CAST[q.who ?? 'classic'].move.did} ${e.name}`, 1.1, pot(e.pts)); loud = .8; }
+  if (e.type === 'kick') { knowsKick = true; shake = Math.max(shake, .3); if (q.who === 'riko') audio.smack(); audio.thump(); say(`${CAST[q.who ?? 'riko'].move.did} ${e.name}`, 1.1, pot(e.pts)); loud = .8; }
   if (e.type === 'down') { knowsKick = true; shake = Math.max(shake, .5); audio.smack(); audio.thump(); say(`${e.name} is down`, 1.6, pot(e.pts)); loud = 1.4; }
   if (e.type === 'boost') { shake = Math.max(shake, .4); audio.whoosh(); }
   if (e.type === 'can') { audio.ping(); if (!loud) say('Boost picked up', 1.1); }
-  if (e.type === 'empty' && !loud) say('No boost left', 1.2, `${CAST[q.who ?? 'classic'].move.button}, slide, pass cars close or grab a blue canister`);
+  if (e.type === 'empty' && !loud) say('No boost left', 1.2, `${CAST[q.who ?? 'riko'].move.button}, slide, pass cars close or grab a blue canister`);
   if (e.type === 'miss') { knowsKick = true; audio.whoosh(); }
-  if (e.type === 'kicked') { shake = Math.max(shake, .7); audio.smack(); audio.thump(); say(`${e.name} ${CAST[e.who ?? 'classic'].move.got}`, 1.2); loud = .8; }
+  if (e.type === 'kicked') { shake = Math.max(shake, .7); audio.smack(); audio.thump(); say(`${e.name} ${CAST[e.who ?? 'riko'].move.got}`, 1.2); loud = .8; }
   if (e.type === 'pass' && !loud) say(`Passed ${e.name}`, 1.3, pot(e.pts));
   if (e.type === 'passed' && !loud) say(`${e.name} got past`, 1.2);
   if (e.type === 'sling') { say('Slingshot', 1.1); audio.whoosh(); }
@@ -312,8 +305,8 @@ function place(o, s, d, turn) {                // stand something on the road at
 // What a rider's boost, power and bruises look like. A power leaves their hands when the kick would land.
 function show(b, r, x, dt) {
   effects.rider(b, r, x, dt, clock);
-  if (r.kick > .3 && !(b.out > .3) && b.who !== 'classic') { const v = target(r, [q, ...rivals].filter(a => a !== r)); effects.power(b, r, v ? bodies[v.kit ?? 0] : null); if (Math.abs(r.s - q.s) < 16) audio.power(b.who); }
-  if (r.jolt > .7 && !(b.hurt > .7)) effects.hit(b, r.foe?.who ?? 'classic');
+  if (r.kick > .3 && !(b.out > .3) && b.who !== 'riko') { const v = target(r, [q, ...rivals].filter(a => a !== r)); effects.power(b, r, v ? bodies[v.kit ?? 0] : null); if (Math.abs(r.s - q.s) < 16) audio.power(b.who); }
+  if (r.jolt > .7 && !(b.hurt > .7)) effects.hit(b, r.foe?.who ?? 'riko');
   b.out = r.kick; b.hurt = r.jolt;
 }
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
@@ -325,7 +318,7 @@ function draw(dt) {
     const b = bodies[r.kit], gap = r.s - q.s; b.root.visible = !idle && gap > -14 && gap < 240 && !(r.away && clock * 5 % 1 < .5);
     if (!b.root.visible) return;
     place(b.root, r.s, r.d, -r.psi); b.update(r, dt, clock + i * 1.7); smoke(r, b, dt); show(b, r, clamp(r.nitro * 5, 0, 1), dt);
-    const near = gap < 45; if (b.near !== near) { b.near = near; b.root.traverse(o => { if (o.isMesh) o.castShadow = near; }); }
+    const near = gap < (LITE ? 24 : 45); if (b.near !== near) { b.near = near; for (const o of b.fine) o.visible = near; b.root.traverse(o => { if (o.isMesh) o.castShadow = near; }); }
   });
   ghostBody.root.visible = !shared && !!ghost && ghostOn && mode === 'ride' && q.time < ghost.time;
   if (ghostBody.root.visible) {

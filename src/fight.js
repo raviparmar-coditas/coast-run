@@ -1,4 +1,4 @@
-// Fighting, Road Rash style. Classic kicks whoever is beside them. The others use their power (cast.js) the same way:
+// Fighting, Road Rash style. Riko kicks whoever is beside them. The others use their power (cast.js) the same way:
 // it reaches riders ahead as well, but each hit is weaker and takes longer to come back. Rivals only ever go for people.
 // A hit shoves, slows and unbalances. Lose all your balance, or get shoved into the rail, and you fall.
 import { clamp, damp, RAIL, BANK } from './track.js';
@@ -23,9 +23,9 @@ export const F = {
 };
 
 // What an attack can do, by who makes it. No rider named: a kick. back, ahead, reach: metres behind, in front and to the side.
-const KICK = { back: F.along, ahead: F.along, near: F.along, reach: F.reach, windup: F.windup, tell: F.tell, wait: F.wait, hurt: F.hurt, shove: F.shove };
-export const POWER = { back: F.along, ahead: 12, near: 8, reach: 1.5, windup: .2, tell: .75, wait: 1.7, hurt: .26, shove: 4.4 };   // near: how far ahead a rival dares to use it
-export const moveOf = a => a.who && a.who !== 'classic' ? POWER : KICK;
+const KICK = { back: F.along, ahead: F.along, near: F.along, reach: F.reach, windup: F.windup, tell: F.tell, wait: F.wait, hurt: F.hurt, shove: F.shove, grudge: F.grudge, temper: F.temper };
+export const POWER = { back: F.along, ahead: 12, near: 8, reach: 1.5, windup: .2, tell: .75, wait: 1.7, hurt: .26, shove: 4.4, grudge: 5, temper: .3 };   // near: how far ahead a rival dares to use it
+export const moveOf = a => a.who && a.who !== 'riko' ? POWER : KICK;
 
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
 const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
@@ -45,7 +45,7 @@ export function strike(a, b) {
   a.foe = b; b.foe = a;
   return b.balance <= 0;
 }
-export function enrage(r, by) { r.enemy = by; r.grudge = F.grudge; r.temper = Math.max(r.temper, F.temper); }
+export function enrage(r, by) { const m = moveOf(by); r.enemy = by; r.grudge = Math.max(r.grudge, m.grudge); r.temper = Math.max(r.temper, m.temper); }
 
 // A rival with a score to settle comes to ride at your side, matching your speed as the gap closes.
 // Takes what the autopilot would do and returns what they do instead.

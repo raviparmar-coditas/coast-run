@@ -8,6 +8,7 @@ A part named 'spark_hair' is used by Spark only. The material 'kit' takes the pl
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from build_assets import *
+import details
 
 m = lambda p, s: (p[0] * s, p[1], p[2])
 mid = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
@@ -15,7 +16,9 @@ both = lambda fn: [fn(1), fn(-1)]
 
 # Extra bones, hanging off the old ones. Nothing in the old poses moves them; src/rider.js does.
 SCARF = [(0, .085, 1.50), (0, .28, 1.50), (0, .50, 1.49), (0, .74, 1.47)]
+PONY = [(0, .13, 1.795), (0, .30, 1.795), (0, .48, 1.77), (0, .72, 1.74)]
 for i in range(3):
+    BONES[f'pony{i + 1}'] = (PONY[i], PONY[i + 1], f'pony{i}' if i else 'head')
     BONES[f'scarf{i + 1}'] = (SCARF[i], SCARF[i + 1], f'scarf{i}' if i else 'neck')
 
 ARMS = ['upperarmL', 'upperarmR', 'forearmL', 'forearmR', 'handL', 'handR']
@@ -77,68 +80,94 @@ def moulded(clay, name, material, faces, bones, sigma=.03):
     return o
 
 
-def eyes(z, y, gap, white, iris, size=1.0, tilt=0.0):
+def anime_head(c, ears=True):
+    """Round skull, soft cheeks, small chin, hardly any nose. The eyes are drawn on later (details.face)."""
+    c.ell((0, .008, 1.708), (.088, .097, .098))
+    c.cap((0, -.022, 1.668), (0, -.058, 1.604), .064, .029, .035)
+    both(lambda s: c.ell((s * .036, -.038, 1.650), (.040, .046, .040), .045))
+    c.ell((0, -.0890, 1.648), (.006, .013, .008), .012)
+    if ears:
+        both(lambda s: c.ell((s * .088, .012, 1.668), (.011, .020, .028), .008))
+
+
+def bangs(locks, z=1.808):
+    """Strands from the crown over the forehead. locks: (x, length, sideways drift)."""
     out = []
-    for s in (1, -1):
-        out += [ball((s * gap, y, z), (.021 * size, .010, .024 * size), white),
-                ball((s * gap * .97, y - .0065, z - .002), (.012 * size, .006, .017 * size), iris),
-                ball((s * gap * .97 + .004, y - .0115, z + .006), (.004 * size, .003, .005 * size), white, 8)]
+    for x, l, k in locks:
+        a, b = (x * .45, -.012, z + .004), (x * .95, -.080 + abs(x) * .28, z - .042)
+        out += [(a, b, .026, .018), (b, (x * 1.22 + k, -.114 + abs(x) * .42, z - .042 - l), .021, .010)]
     return out
 
 
-# ---------------------------------------------------------------- the classic rider gets something over the eyes
+def head_only(name, material, arms=None):         # arms: how far down the forearm the skin begins, None for no arms
+    c = Clay((-.12, -.14, 1.46), (.12, .13, 1.83), .0070)
+    anime_head(c)
+    c.cap((0, .01, 1.48), (0, 0, 1.62), .046, .044, .02)
+    o = moulded(c, name, material, 2600, ['head', 'neck'], .018)
+    if arms is None:
+        return o
+    c = Clay((-.60, -.09, .98), (.60, .09, 1.28), .0085)            # forearms and hands; the rest is under the clothes
+    both(lambda s: c.cap(m(mid(EL, WR, arms), s), m(WR, s), .043 - .014 * arms, .029, .02))
+    return part(name, [o, moulded(c, 'forearms', material, 500, ['forearmL', 'forearmR', 'handL', 'handR'], .018), *details.hands(material, .92)])
 
-def classic():
-    lens, frame = mat('lens', (.02, .03, .045), .12, .3), mat('frame', (.02, .02, .022), .5)
-    o = [ball((s * .034, -.086, 1.692), (.030, .014, .021), lens) for s in (1, -1)]
-    o += [shell((-.012, -.094, 1.698), (.012, -.094, 1.698), (.008, .008), (.008, .008), frame, 0)]
-    o += [shell((s * .060, -.078, 1.698), (s * .080, .012, 1.694), (.008, .006), (.008, .006), frame, 0) for s in (1, -1)]
-    return [rigid(part('classic_shades', o), 'head')]
+
+def hair(name, material, spikes, faces, bones=('head',), cap=(.101, .108, .100), line=1.690, extra=None, box=((-.34, -.30, 1.40), (.34, .40, 2.16))):
+    """A cap of hair that is open over the face, with locks. spikes: (from, to, thickness[, blend])."""
+    c = Clay(*box, .0080)
+    c.ell((0, .018, 1.722), cap)
+    c.cut(line + 1.05 * np.clip(-c.p[..., 1] - .025, 0, .2) - .75 * np.clip(c.p[..., 1], 0, .14) - c.p[..., 2])
+    for a, b, r, *k in spikes:
+        c.cap(a, b, r, .018 if k and k[0] == .018 else .0055, k[0] if k else .014)
+    if extra:
+        extra(c)
+    o = c.mesh(name, material, faces)
+    skin(o, list(bones), .05)
+    return o
+
+
+def shoes():
+    c = Clay((-.2, -.26, -.01), (.2, .1, .16), .006)
+    both(lambda s: c.cap(m((.112, .035, .042), s), m((.122, -.075, .045), s), .043, .046, .02))
+    both(lambda s: c.cap(m((.122, -.075, .042), s), m((.128, -.175, .034), s), .046, .038, .02))
+    both(lambda s: c.cap(m((.112, .02, .06), s), m((.112, .012, .115), s), .042, .046, .02))
+    c.cut(.002 - c.p[..., 2])
+    c.cut(c.p[..., 2] - .125)
+    o = c.mesh('shoes', mat('shoe', (.035, .035, .04), .75), 2600)
+    recolour(o, mat('sole', (.82, .80, .74), .8), lambda p: p.z < .026, [((0, 0, .026), (0, 0, 1))])
+    skin(o, ['footL', 'footR'], .05)
+    return [o]
 
 
 # ---------------------------------------------------------------- Spark: spiky-haired fighter
 
-def bare(name, material, big=1.0, face=True, faces=5200):
+def bare(name, material, big=1.0, faces=5600):
     """Head, neck, shoulders, arms and hands."""
     c = Clay((-.72, -.18, .85), (.72, .16, 1.82), .0085)
-    c.ell((0, .005, 1.690), (.076, .092, .100))
-    c.ell((0, -.030, 1.622), (.050, .058, .056), .03)
-    if face:
-        c.ell((0, -.098, 1.655), (.009, .014, .015), .014)
-        both(lambda s: c.ell((s * .079, .012, 1.665), (.011, .020, .029), .008))
-    c.cap((0, .01, 1.42), (0, 0, 1.60), .062 * big, .050, .02)
+    anime_head(c)
+    c.cap((0, .01, 1.42), (0, 0, 1.60), .060 * big, .047, .02)
     c.cap((-.13, .005, 1.405), (.13, .005, 1.405), .070 * big, .070 * big, .04)
     both(lambda s: c.ell(m((.190, .008, 1.392), s), (.064 * big, .064 * big, .068 * big), .03))
     both(lambda s: c.cap(m(SH, s), m(EL, s), .054 * big, .042 * big, .02))
     both(lambda s: c.ell(m(mid(SH, EL, .5), s), (.055 * big, .052 * big, .060 * big), .03))
     both(lambda s: c.cap(m(EL, s), m(WR, s), .045 * big, .029 * big, .02))
-    both(lambda s: c.cap(m(WR, s), m(HA, s), .030, .037, .02))
-    both(lambda s: c.cap(m(HA, s), m((.685, -.025, .895), s), .034, .019, .02))
-    both(lambda s: c.cap(m((.585, -.03, 1.0), s), m((.612, -.085, .955), s), .015, .012, .012))
-    return moulded(c, name, material, faces, ['neck', 'head', 'chest'] + ARMS, .018)
+    return part(name, [moulded(c, name, material, faces, ['neck', 'head', 'chest'] + ARMS, .018), *details.hands(material, big)])
 
 
 def spark():
-    hair, white, dark = mat('hair', (.03, .22, .75), .45), mat('eyewhite', (.95, .95, .95), .3), mat('iris', (.01, .05, .16), .2)
+    tint = mat('hair', (.03, .22, .75), .45)
     gi, pants, kit, boot = mat('gi', (.62, .035, .045), .85), mat('pants', (.80, .79, .74), .9), mat('kit', (.95, .72, .12), .7), mat('boot', (.05, .05, .07), .6)
     out = [bare('spark_skin', mat('skin', (.55, .30, .19), .55), 1.12)]
-    face = eyes(1.684, -.0785, .033, white, dark, .98)
-    for s in (1, -1):
-        face.append(shell((s * .010, -.0935, 1.700), (s * .062, -.078, 1.722), (.013, .016), (.010, .007), hair, 0))
-    face.append(shell((-.016, -.0845, 1.628), (.020, -.0835, 1.632), (.004, .006), (.003, .003), dark, 0))
-    out.append(rigid(part('spark_face', face), 'head'))
-
     c = Clay((-.34, -.30, 1.56), (.34, .40, 2.16), .0082)           # hair: a cap, then spikes every way but forwards
-    c.ell((0, .018, 1.725), (.092, .102, .094))
-    c.cut(1.672 + .95 * np.clip(-c.p[..., 1] - .025, 0, .2) - .55 * np.clip(c.p[..., 1], 0, .12) - c.p[..., 2])
+    c.ell((0, .018, 1.722), (.101, .108, .100))
+    c.cut(1.690 + .95 * np.clip(-c.p[..., 1] - .025, 0, .2) - .55 * np.clip(c.p[..., 1], 0, .12) - c.p[..., 2])
     for x, y, z, r in ((0, .02, .36, .058), (.10, .03, .31, .054), (-.12, .00, .33, .054), (.05, .15, .34, .056), (-.06, .17, .30, .056),
                        (.20, .05, .20, .046), (-.21, .06, .21, .046), (.15, .20, .20, .050), (-.15, .22, .17, .050), (.02, .29, .18, .052),
                        (.21, .13, .06, .038), (-.21, .14, .06, .038), (.09, .28, .02, .042), (-.09, .28, .02, .042)):
         a = (x * .30, .02 + y * .32, 1.735 + z * .16)
-        c.cap(a, (x * 1.02, .02 + y, 1.735 + z), r, .003, .016)
-    for x, l in ((-.055, .075), (-.018, .105), (.030, .085), (.066, .06)):                                       # fringe
-        c.cap((x * .8, -.070, 1.790), (x * 1.25, -.112, 1.790 - l), .026, .002, .012)
-    out.append(moulded(c, 'spark_hair', hair, 4200, ['head'], .05))
+        c.cap(a, (x * 1.02, .02 + y, 1.735 + z), r, .0055, .016)
+    for a, b, r, k in bangs(((-.062, .050, -.012), (-.026, .072, -.004), (.014, .058, .010), (.052, .066, .012))):               # fringe
+        c.cap(a, b, r, .018 if k == .018 else .0055, k)
+    out.append(moulded(c, 'spark_hair', tint, 4200, ['head'], .05))
 
     c = Clay((-.34, -.2, .86), (.34, .2, 1.56), .008)               # sleeveless top, crossed at the front
     c.ell((0, .0, 1.33), (.176, .120, .185))
@@ -174,10 +203,10 @@ def spark():
     out.append(o)
 
     c = Clay((-.23, -.2, .88), (.23, .2, 1.08), .0075)              # sash, knotted at the side
-    c.ell((0, .002, .985), (.168, .128, .060))
+    c.ell((0, .004, .985), (.184, .142, .070))
     c.cut(np.abs(c.p[..., 2] - .985) - .034)
     c.cloth(.004, 3.0)
-    c.ell((.10, -.115, .985), (.032, .026, .030), .012)
+    c.ell((.10, -.128, .985), (.032, .026, .030), .012)
     c.cap((.105, -.128, .975), (.135, -.150, .900), .018, .024, .01, (1, .5, 1))
     c.cap((.095, -.128, .975), (.085, -.155, .905), .018, .022, .01, (1, .5, 1))
     bands = [moulded(c, 'sash', kit, 1500, ['hips', 'spine', 'thighL', 'thighR'], .03)]
@@ -193,7 +222,7 @@ def spark():
     c.cloth(.008, 5.5)
     c.cut(.165 - c.p[..., 2])
     c.cut(np.where(c.p[..., 2] < .82, .008 - np.abs(c.p[..., 0]), -1))
-    out.append(moulded(c, 'spark_pants', pants, 5200, ['hips', 'spine'] + LEGS, .035))
+    out.append(moulded(c, 'spark_pants', pants, 4400, ['hips', 'spine'] + LEGS, .035))
 
     c = Clay((-.2, -.26, -.01), (.2, .1, .22), .0065)               # soft boots
     both(lambda s: c.cap(m((.112, .035, .042), s), m((.122, -.075, .045), s), .044, .047, .02))
@@ -211,29 +240,32 @@ def spark():
 
 def kage():
     suit, wrap, kit, steel = mat('suit', (.018, .022, .045), .85), mat('wrap', (.19, .19, .21), .9), mat('kit', (.72, .03, .07), .75), mat('steel', (.62, .64, .68), .25, .95)
-    white, iris, lac = mat('eyewhite', (.95, .95, .95), .3), mat('iris', (.01, .05, .16), .2), mat('lacquer', (.03, .008, .010), .25)
-    out = [bare('kage_skin', mat('skin', (.55, .30, .19), .55), .80, faces=2600)]
-    c = Clay((-.15, -.17, 1.50), (.15, .17, 1.86), .0062)           # hood and mask, open at the eyes
-    c.ell((0, .008, 1.697), (.090, .108, .114))
-    c.ell((0, -.030, 1.625), (.066, .076, .070), .03)
+    lac = mat('lacquer', (.03, .008, .010), .25)
+    out = [head_only('kage_skin', mat('skin', (.55, .30, .19), .55), 0)]
+    c = Clay((-.15, -.17, 1.50), (.15, .17, 1.88), .0062)           # hood and mask, open at the eyes
+    c.ell((0, .008, 1.706), (.098, .108, .110))
+    c.ell((0, -.030, 1.632), (.072, .080, .066), .03)
     c.cap((0, .010, 1.50), (0, .0, 1.60), .076, .066, .02)
     c.cloth(.0022, 2.0)
-    slit = np.maximum(np.abs(c.p[..., 2] - 1.690 - .08 * np.abs(c.p[..., 0])) - .021, np.maximum(c.p[..., 1] + .030, np.abs(c.p[..., 0]) - .074))
+    slit = np.maximum(np.abs(c.p[..., 2] - 1.684 - .10 * np.abs(c.p[..., 0])) - .030, np.maximum(c.p[..., 1] + .030, np.abs(c.p[..., 0]) - .080))
     c.d = np.maximum(c.d, -slit)
     o = c.mesh('kage_hood', suit, 4000)
     skin(o, ['head', 'neck'], .03)
     out.append(o)
-    face = eyes(1.690, -.082, .033, white, iris, .82)
-    for s in (1, -1):
-        face.append(shell((s * .010, -.098, 1.706), (s * .062, -.080, 1.724), (.010, .013), (.007, .005), suit, 0))
-    c = Clay((-.13, -.15, 1.71), (.13, .15, 1.80), .0060)           # headband with a steel plate
-    c.ell((0, .008, 1.697), (.0955, .1135, .1195))
-    c.cut(np.abs(c.p[..., 2] - 1.752) - .019)
+    face = []
+    c = Clay((-.13, -.15, 1.72), (.13, .15, 1.82), .0060)           # headband with a steel plate
+    c.ell((0, .008, 1.706), (.1035, .1140, .1160))
+    c.cut(np.abs(c.p[..., 2] - 1.757) - .017)
     face.append(c.mesh('band', kit, 900))
-    plate = box('plate', (0, -.106, 1.752), (.082, .010, .032), steel, .004)
-    plate.data.transform(Matrix.Translation((0, -.106, 1.752)) @ Matrix.Rotation(-.30, 4, 'X') @ Matrix.Translation((0, .106, -1.752)))
+    plate = box('plate', (0, -.103, 1.757), (.082, .010, .032), steel, .004)
+    plate.data.transform(Matrix.Translation((0, -.103, 1.757)) @ Matrix.Rotation(-.30, 4, 'X') @ Matrix.Translation((0, .103, -1.757)))
     face.append(plate)
     out.append(rigid(part('kage_face', face), 'head'))
+    night = mat('nighthair', (.045, .025, .10), .5)                 # wild hair out of the top of the hood
+    c = Clay((-.26, -.20, 1.74), (.26, .36, 2.06), .0080)
+    for x, y, z, r in ((0, .10, .20, .040), (.09, .06, .17, .036), (-.10, .08, .16, .036), (.05, .20, .14, .038), (-.06, .22, .12, .038), (.14, .14, .08, .030), (-.15, .15, .07, .030), (.0, .28, .05, .034), (.05, -.07, .12, .026), (-.045, -.05, .14, .028)):
+        c.cap((x * .35, .02 + y * .25, 1.790), (x, .02 + y, 1.800 + z), r, .0055, .016)
+    out.append(moulded(c, 'kage_hair', night, 1800, ['head'], .05))
 
     c = Clay((-.48, -.2, .84), (.48, .2, 1.56), .0085)              # jacket, wrapped across, short sleeves
     c.ell((0, .0, 1.32), (.168, .116, .19))
@@ -310,15 +342,15 @@ def volt():
     body, dark, kit, glow, steel = mat('panel', (.74, .76, .78), .32, .25), mat('joint', (.045, .05, .06), .45, .6), mat('kit', (.95, .42, .02), .35, .1), mat('glow', (.02, .50, .95), .3), mat('steel', (.62, .64, .68), .25, .95)
     P = []
     R = lambda o, b: P.append(rigid(o, b))
-    R(box('head', (0, .0, 1.705), (.185, .195, .165), body, .038, (.90, .92)), 'head')
-    R(box('jaw', (0, -.012, 1.615), (.130, .150, .045), dark, .014), 'head')
-    R(box('visor', (0, -.093, 1.712), (.150, .022, .052), glow, .010), 'head')
-    R(box('brow', (0, -.091, 1.752), (.165, .030, .022), kit, .007), 'head')
-    R(box('crest', (0, .010, 1.795), (.034, .150, .026), kit, .010), 'head')
-    for s in (1, -1):
-        R(cyl('ear', (s * .098, .005, 1.700), .038, .026, kit, 18, 'X', .006), 'head')
-        R(shell((s * .112, .012, 1.710), (s * .125, .045, 1.870), (.012, .012), (.006, .006), steel, 0, 8), 'head')
-        R(ball((s * .125, .045, 1.875), (.011, .011, .011), glow, 10), 'head')
+    for s in (1, -1):                                               # headset with aerials
+        R(cyl('ear', (s * .108, .012, 1.690), .040, .030, kit, 20, 'X', .007), 'head')
+        R(cyl('earglow', (s * .124, .012, 1.690), .022, .006, glow, 16, 'X'), 'head')
+        R(shell((s * .116, .030, 1.715), (s * .150, .090, 1.880), (.026, .012), (.008, .006), body, .003), 'head')
+        R(ball((s * .150, .090, 1.884), (.010, .010, .010), glow, 8), 'head')
+    arc = [(math.sin(t) * .116, .018, 1.712 + math.cos(t) * .116) for t in np.linspace(-1.75, 1.75, 15)]
+    for p, q in zip(arc, arc[1:]):
+        R(shell(p, q, (.030, .012), (.030, .012), dark, 0), 'head')
+    R(box('chin', (0, -.010, 1.553), (.100, .110, .040), body, .014), 'neck')
     R(cyl('neck', (0, 0, 1.55), .045, .11, dark, 16, 'Z'), 'neck')
     for z in (1.525, 1.550, 1.575):
         R(cyl('ring', (0, 0, z), .052, .010, steel, 16, 'Z'), 'neck')
@@ -361,47 +393,38 @@ def volt():
         R(box('foot', a((.120, -.060, .047)), (.108, .245, .070), body, .020, (.88, .80)), f'foot{side}')
         R(box('sole', a((.120, -.060, .012)), (.112, .255, .022), dark, .005), f'foot{side}')
         R(box('toe', a((.122, -.155, .052)), (.090, .050, .048), kit, .012, (.9, .7)), f'foot{side}')
-    return [part('volt_body', P)]
+    c = mat('cyanhair', (.03, .55, .62), .45)
+    L = bangs(((-.074, .050, .012), (-.044, .074, .014), (-.010, .056, .016), (.024, .080, .012), (.056, .058, .014), (.080, .070, .004)))
+    L += [((s * .080, -.040, 1.760), (s * .104, -.074, 1.610), .026) for s in (1, -1)]
+    L += [((x * .5, .060, 1.790), (x, .150 + abs(x) * .3, z), .040) for x, z in ((0, 1.86), (.07, 1.83), (-.07, 1.82), (.10, 1.74), (-.10, 1.74), (.04, 1.70), (-.04, 1.69), (.09, 1.63), (-.09, 1.63), (0, 1.60))]
+    L += [((.01, -.02, 1.800), (.075, -.060, 1.885), .030), ((-.01, .02, 1.800), (-.055, .060, 1.890), .030)]
+    return [head_only('volt_face', mat('pale', (.72, .52, .44), .5)), hair('volt_hair', c, L, 3000), part('volt_body', P)]
 
 
 # ---------------------------------------------------------------- Bones: skeleton in a hoodie
 
 def bones():
-    bone, socket, glow, kit, short = mat('bone', (.80, .76, .64), .6), mat('socket', (.012, .010, .012), .9), mat('ghost', (.06, .90, .16), .3), mat('kit', (.30, .10, .55), .95), mat('shorts', (.035, .035, .04), .92)
-    out = []
-    c = Clay((-.12, -.14, 1.50), (.12, .15, 1.84), .0050)           # skull
-    c.ell((0, .016, 1.725), (.084, .102, .088))
-    c.ell((0, -.045, 1.672), (.064, .054, .050), .03)
-    both(lambda s: c.ell((s * .052, -.052, 1.672), (.022, .034, .018), .015))
-    c.ell((0, -.058, 1.634), (.044, .038, .026), .015)
-    both(lambda s: c.ell((s * .034, -.098, 1.700), (.024, .032, .026), .008, True))
-    c.ell((0, -.110, 1.662), (.011, .030, .017), .006, True)
-    for x in np.linspace(-.032, .032, 7):                           # gaps between the teeth
-        c.cap((float(x), -.105, 1.622), (float(x), -.105, 1.646), .0022, .0022) if False else c.ell((float(x), -.098, 1.634), (.0022, .020, .014), sub=True)
-    c.d = np.maximum(c.d, -(np.maximum(np.abs(c.p[..., 2] - 1.633) - .0022, c.p[..., 1] + .062)))
-    c.cap((0, .02, 1.48), (0, .012, 1.64), .026, .026, .012)
-    out.append(moulded(c, 'bones_skull', bone, 4200, ['head', 'neck'], .02))
-    dark = [ball((s * .034, -.066, 1.700), (.026, .020, .027), socket) for s in (1, -1)] + [ball((0, -.078, 1.660), (.012, .012, .016), socket, 10)]
-    dark += [ball((s * .034, -.0845, 1.700), (.0085, .006, .0085), glow, 10) for s in (1, -1)]
-    out.append(rigid(part('bones_eyes', dark), 'head'))
-
+    bone, kit, short, dark = mat('bone', (.80, .76, .64), .6), mat('kit', (.30, .10, .55), .95), mat('shorts', (.035, .035, .04), .92), mat('mask', (.020, .018, .026), .85)
+    L = bangs(((-.074, .074, -.006), (-.046, .053, .014), (-.014, .083, -.004), (.018, .056, .012), (.046, .074, .0), (.074, .059, .010)))
+    L += [((s * .080, -.040, 1.750), (s * .092, -.092, 1.590), .024) for s in (1, -1)]
+    out = [head_only('bones_face', mat('pale', (.72, .52, .44), .5)), hair('bones_hair', mat('whitehair', (.80, .82, .88), .5), L, 2200, cap=(.095, .100, .096))]
     c = Clay((-.62, -.21, .82), (.62, .24, 1.86), .0098)            # hoodie, hood up
     c.ell((0, .0, 1.31), (.182, .128, .195))
     c.ell((0, .0, 1.05), (.172, .130, .24), .05)
     c.cap((-.14, .005, 1.42), (.14, .005, 1.42), .072, .072, .04)
     both(lambda s: c.cap(m(SH, s), m(EL, s), .068, .062, .035))
     both(lambda s: c.cap(m(EL, s), m(mid(EL, WR, .92), s), .062, .052, .02))
-    c.ell((0, .034, 1.700), (.124, .132, .140), .05)                # hood...
+    c.ell((0, .034, 1.704), (.128, .134, .142), .05)                # hood...
     c.cap((0, .02, 1.42), (0, .02, 1.60), .115, .105, .05)
     c.ell((0, .125, 1.770), (.050, .070, .050), .05)
     c.cloth(.0045, 3.7)
-    c.ell((0, -.010, 1.695), (.101, .125, .118), sub=True)          # ...hollow, and open at the front
-    c.ell((0, -.130, 1.690), (.088, .120, .112), sub=True)
+    c.ell((0, -.008, 1.700), (.107, .124, .122), sub=True)          # ...hollow, and open at the front
+    c.ell((0, -.130, 1.690), (.098, .130, .122), sub=True)
     c.ell((0, -.02, 1.55), (.060, .070, .070), sub=True)
     c.cut(.850 - c.p[..., 2])
     c.ell((0, 0, .835), (.158, .114, .10), sub=True)
     c.cap((-.070, -.128, 1.010), (.070, -.128, 1.010), .050, .050, .018, (1, .35, 1))     # pocket
-    out.append(moulded(c, 'bones_hoodie', kit, 6400, ['hips', 'spine', 'chest', 'neck', 'head', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR'], .030))
+    out.append(moulded(c, 'bones_hoodie', kit, 5400, ['hips', 'spine', 'chest', 'neck', 'head', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR'], .030))
 
     ribs = []                                                       # ribs printed front and back
     for way in (-1, 1):
@@ -426,29 +449,130 @@ def bones():
     c.cut(np.where(c.p[..., 2] < .82, .008 - np.abs(c.p[..., 0]), -1))
     out.append(moulded(c, 'bones_shorts', short, 3600, ['hips', 'spine', 'thighL', 'thighR'], .035))
 
-    c = Clay((-.19, -.09, .08), (.19, .09, .56), .0060)             # shin bones
-    both(lambda s: c.ell(m((.108, -.004, .500), s), (.040, .040, .034), .02))
-    both(lambda s: c.cap(m((.102, -.004, .49), s), m((.106, .006, .11), s), .021, .018, .015))
-    both(lambda s: c.cap(m((.134, .014, .47), s), m((.128, .018, .12), s), .011, .010, .012))
-    both(lambda s: c.ell(m((.112, .012, .115), s), (.034, .032, .024), .015))
-    out.append(moulded(c, 'bones_shins', bone, 2200, ['shinL', 'shinR'], .05))
+    c = Clay((-.20, -.10, .08), (.20, .10, .60), .0080)             # leggings
+    both(lambda s: c.cap(m(KN, s), m((.112, .014, .36), s), .058, .058, .02))
+    both(lambda s: c.cap(m((.112, .014, .36), s), m((.112, .012, .10), s), .058, .040, .02))
+    c.cloth(.002, 3.0)
+    out.append(moulded(c, 'bones_legs', dark, 2200, ['thighL', 'thighR', 'shinL', 'shinR'], .035))
+    out.append(part('bones_hands', details.hands(dark, 1.0)))
+    return out
 
-    hands = []
-    for s, side in ((1, 'L'), (-1, 'R')):
-        hands.append(rigid(shell(m(mid(EL, WR, .85), s), m(WR, s), (.036, .030), (.044, .032), bone, 0, 10), f'forearm{side}'))
-        hands.append(rigid(ball(m(mid(WR, HA, .35), s), (.030, .032, .030), bone, 12), f'hand{side}'))
-        for dy in (-.036, -.012, .012, .036):
-            a, k, e = mid(WR, HA, .3), (HA[0] + .012, HA[1] + dy, HA[2] - .008), (.676, -.030 + dy * .9, .884)
-            for p, q in ((a, k), (k, e)):
-                hands.append(rigid(shell(m(p, s), m(q, s), (.018, .018), (.012, .012), bone, 0, 7), f'hand{side}'))
-            hands.append(rigid(ball(m(k, s), (.012, .012, .012), bone, 8), f'hand{side}'))
-        hands.append(rigid(shell(m((.575, -.025, 1.005), s), m((.612, -.088, .950), s), (.018, .018), (.012, .012), bone, 0, 7), f'hand{side}'))
-    out.append(part('bones_hands', hands))
+
+# ---------------------------------------------------------------- Riko: kick fighter with a long ponytail
+
+def riko():
+    pink, white, kit, tight = mat('pinkhair', (.90, .16, .33), .45), mat('jacket', (.84, .83, .86), .8), mat('kit', (1, .20, .40), .7), mat('tights', (.030, .032, .050), .7)
+    out = [head_only('riko_skin', mat('fair', (.68, .42, .31), .55), .5)]
+    L = bangs(((-.076, .068, -.004), (-.050, .052, -.008), (-.020, .059, .010), (.014, .068, -.006), (.044, .053, .010), (.074, .070, .006)))
+    L += [((s * .084, -.030, 1.750), (s * .100, -.070, 1.540), .026) for s in (1, -1)] + [((s * .086, .000, 1.740), (s * .106, -.030, 1.585), .022) for s in (1, -1)]
+    L += [((0, .0, 1.810), (.030, -.030, 1.885), .012, .008), ((0, .0, 1.810), (-.045, .010, 1.875), .010, .008)]                # loose strands on top
+
+    def tail(c):
+        c.ell((0, .125, 1.790), (.040, .040, .040), .02)
+        for x, z, r, k in ((0, 0, .046, 0), (.028, -.012, .036, 1), (-.028, -.010, .036, 2), (.010, .022, .034, 3)):
+            pts = [(x * .4, .135, 1.795 + z * .3), (x * 1.3, .26, 1.800 + z), (x * 1.6 + .006 * k, .42, 1.780 + z), (x * 1.5, .56 - .02 * k, 1.752 + z), (x * 2.2, .72 - .035 * k, 1.735 + z * 2)]
+            for i, (a, b) in enumerate(zip(pts, pts[1:])):
+                w = (.55, 1.15, 1.10, .80, .16)
+                c.cap(a, b, r * w[i], r * w[i + 1], .014)
+    out.append(hair('riko_hair', pink, L, 5200, ['head', 'pony1', 'pony2', 'pony3'], extra=tail, box=((-.20, -.20, 1.50), (.20, .80, 1.92))))
+    k = 14                                                          # the band that holds it
+    v = [(math.cos(i / k * math.tau) * r, y, 1.795 + math.sin(i / k * math.tau) * r) for y, r in ((.132, .030), (.138, .042), (.165, .042), (.171, .030)) for i in range(k)]
+    out.append(rigid(obj_from('riko_band', v, [(q * k + i, q * k + (i + 1) % k, (q + 1) * k + (i + 1) % k, (q + 1) * k + i) for q in range(3) for i in range(k)], [kit]), 'head'))
+
+    c = Clay((-.62, -.2, .92), (.62, .2, 1.58), .0088)              # track jacket, short in the body, loose in the sleeve
+    c.ell((0, .0, 1.33), (.160, .118, .180))
+    c.ell((0, -.030, 1.315), (.135, .108, .085), .04)
+    c.ell((0, .0, 1.12), (.142, .108, .17), .05)
+    c.cap((-.130, .005, 1.418), (.130, .005, 1.418), .060, .060, .04)
+    both(lambda s: c.cap(m(SH, s), m(EL, s), .060, .058, .035))
+    both(lambda s: c.cap(m(EL, s), m(mid(EL, WR, .84), s), .058, .054, .02))
+    c.cap((0, .004, 1.44), (0, .0, 1.520), .078, .076, .02)         # stand-up collar
+    c.cloth(.0045, 2.7)
+    c.cut(1.000 - c.p[..., 2])
+    c.cut(c.p[..., 2] - 1.512 - .10 * c.p[..., 1])
+    c.cap((0, .0, 1.49), (0, -.0, 1.60), .062, .070, sub=True)
+    c.ell((0, 0, .985), (.128, .094, .08), sub=True)
+    out.append(moulded(c, 'riko_top', white, 5000, ['hips', 'spine', 'chest', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR'], .032))
+
+    c = Clay((-.24, -.18, .10), (.24, .18, 1.06), .0086)            # tights
+    c.ell((0, .004, .965), (.140, .106, .11))
+    both(lambda s: c.cap(m(HIP, s), m(KN, s), .088, .060, .03))
+    both(lambda s: c.cap(m(KN, s), m((.112, .020, .36), s), .058, .058, .03))
+    both(lambda s: c.cap(m((.112, .020, .36), s), m((.112, .012, .11), s), .056, .040, .03))
+    c.cut(np.where(c.p[..., 2] < .82, .008 - np.abs(c.p[..., 0]), -1))
+    out.append(moulded(c, 'riko_tights', tight, 3400, ['hips', 'spine'] + LEGS, .035))
+
+    c = Clay((-.28, -.2, .70), (.28, .2, 1.07), .0085)              # shorts over them
+    c.ell((0, .004, .955), (.162, .126, .115))
+    both(lambda s: c.cap(m(HIP, s), m((.108, -.006, .74), s), .104, .104, .03))
+    c.cloth(.005, 5.1)
+    c.cut(.760 - c.p[..., 2])
+    c.cut(np.where(c.p[..., 2] < .84, .007 - np.abs(c.p[..., 0]), -1))
+    out.append(moulded(c, 'riko_shorts', kit, 2800, ['hips', 'spine', 'thighL', 'thighR'], .035))
+    return out
+
+
+# ---------------------------------------------------------------- Ren: swordsman in a long coat
+
+def ren():
+    silver, navy, robe, pants = mat('silverhair', (.52, .56, .66), .45), mat('haori', (.018, .035, .085), .85), mat('robe', (.62, .62, .64), .9), mat('hakama', (.060, .062, .075), .9)
+    out = [head_only('ren_skin', mat('fair', (.68, .42, .31), .55), .3)]
+    L = bangs(((-.078, .089, -.008), (-.050, .065, -.010), (-.016, .080, .006), (.030, .061, .014), (.070, .083, .010)))
+    L += [((s * .086, -.026, 1.750), (s * .098, -.070, 1.500), .027) for s in (1, -1)]
+    L += [((0, .02, 1.800), (.040, .060, 1.880), .022), ((-.02, .04, 1.800), (-.050, .110, 1.865), .022)]
+
+    def mane(c):                                                    # long hair, tied low, streaming from the nape
+        c.ell((0, .070, 1.620), (.074, .056, .110), .04)
+        for x, z, k in ((0, .0, 0), (.040, -.006, 1), (-.040, -.006, 2), (.020, .016, 3), (-.022, .016, 4)):
+            pts = [(x * .7, .085, 1.560), (x * .8, .16, 1.515 + z), (x * 1.3, .34, 1.505 + z), (x * 1.5, .54 - .018 * k, 1.490 + z), (x * 1.9, .74 - .030 * k, 1.472 + z * 2)]
+            for i, (a, b) in enumerate(zip(pts, pts[1:])):
+                w = (.040, .034, .036, .026, .0055)
+                c.cap(a, b, w[i], w[i + 1], .014)
+    out.append(hair('ren_hair', silver, L, 5200, ['head', 'neck', 'scarf1', 'scarf2', 'scarf3'], extra=mane, box=((-.20, -.20, 1.42), (.20, .82, 1.92))))
+
+    c = Clay((-.30, -.2, .88), (.30, .2, 1.56), .0085)              # robe
+    c.ell((0, .0, 1.32), (.164, .114, .19))
+    c.ell((0, .0, 1.07), (.152, .114, .24), .05)
+    c.cap((-.12, .005, 1.425), (.12, .005, 1.425), .062, .062, .04)
+    c.cut(.895 - c.p[..., 2])
+    c.ell((0, -.090, 1.50), (.042, .070, .095), sub=True)
+    c.ell((0, 0, 1.55), (.066, .066, .060), sub=True)
+    out.append(moulded(c, 'ren_robe', robe, 2600, ['hips', 'spine', 'chest'], .035))
+
+    c = Clay((-.60, -.27, .72), (.60, .27, 1.58), .0100)            # coat, open at the front, wide sleeves
+    c.ell((0, .0, 1.32), (.184, .134, .20))
+    c.cap((0, .010, 1.16), (0, .020, .74), .150, .215, .05, (1, .82, 1))
+    c.cap((-.14, .005, 1.425), (.14, .005, 1.425), .076, .076, .04)
+    both(lambda s: c.cap(m(SH, s), m(EL, s), .074, .084, .035))
+    both(lambda s: c.cap(m(EL, s), m(mid(EL, WR, .60), s), .084, .100, .02))
+    c.cloth(.006, 4.4)
+    solid = c.d.copy()
+    c.cut(-(solid + .017))                                          # hollow: only a skin of cloth is left
+    both(lambda s: c.cap(m(mid(EL, WR, .55), s), m(mid(EL, WR, .95), s), .082, .110, sub=True))
+    both(lambda s: c.cut(np.where(np.abs(c.p[..., 0]) > .20, -((c.p[..., 0] * s - EL[0]) * .707 - (c.p[..., 2] - EL[2]) * .707 - .16) * -1, -1)))
+    c.cut(np.where(c.p[..., 1] < .02, .078 + .035 * np.clip(1.40 - c.p[..., 2], 0, .7) - np.abs(c.p[..., 0]), -1))
+    c.cut(.752 + .010 * np.sin(c.p[..., 0] * 30) - c.p[..., 2])
+    c.cut(c.p[..., 2] - 1.505 - .25 * c.p[..., 1])
+    out.append(moulded(c, 'ren_coat', navy, 6000, ['hips', 'spine', 'chest', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR', 'thighL', 'thighR'], .045))
+
+    c = Clay((-.31, -.22, .14), (.31, .22, 1.08), .0092)            # wide pleated trousers, tied at the shin
+    c.ell((0, .005, .965), (.156, .116, .120))
+    both(lambda s: c.cap(m(HIP, s), m(KN, s), .106, .108, .03))
+    both(lambda s: c.cap(m(KN, s), m((.114, .012, .28), s), .108, .104, .03))
+    both(lambda s: c.cap(m((.114, .012, .28), s), m((.112, .012, .17), s), .102, .056, .03))
+    c.cloth(.007, 7.5)
+    c.cut(.160 - c.p[..., 2])
+    c.cut(np.where(c.p[..., 2] < .82, .008 - np.abs(c.p[..., 0]), -1))
+    out.append(moulded(c, 'ren_pants', pants, 4600, ['hips', 'spine'] + LEGS, .035))
+    c = Clay((-.18, -.08, .08), (.18, .10, .22), .0075)             # wraps at the ankle
+    both(lambda s: c.cap(m((.112, .012, .08), s), m((.112, .012, .22), s), .047, .053, .02))
+    c.d = c.d + .003 * np.sin(c.p[..., 2] * 190)
+    out.append(moulded(c, 'ren_wraps', mat('wrap', (.19, .19, .21), .9), 1100, ['shinL', 'shinR'], .05))
     return out
 
 
 def squeeze(path):
-    """Halves the file: normals and bone weights as bytes (KHR_mesh_quantization), and no texture coordinates where there is no texture."""
+    """Halves the file: normals and bone weights as bytes (KHR_mesh_quantization), and no texture coordinates."""
     import json, struct
     raw = open(path, 'rb').read()
     n = struct.unpack_from('<I', raw, 12)[0]
@@ -463,8 +587,7 @@ def squeeze(path):
     for mesh in g['meshes']:
         for p in mesh['primitives']:
             at = p['attributes']
-            if g['materials'][p['material']]['name'] != 'shirt':
-                at.pop('TEXCOORD_0', None)
+            at.pop('TEXCOORD_0', None)
             i = at['NORMAL']
             new[i] = (np.pad(np.round(read(i, '<f4', 3) * 127), ((0, 0), (0, 1))).astype(np.int8), 5120, 34962, True)
             i = at['WEIGHTS_0']
@@ -509,7 +632,9 @@ def squeeze(path):
 
 
 if __name__ == '__main__':
-    parts = rider_parts() + classic() + spark() + kage() + volt() + bones()
+    parts = shoes() + riko() + spark() + kage() + volt() + bones() + ren()
+    P = {o.name: o for o in parts}
+    parts += [details.shoe_bits(P)] + details.riko_bits(P) + details.spark_bits(P) + details.kage_bits(P) + details.volt_bits(P) + details.bones_bits(P) + details.ren_bits(P)
     for o in parts:
         n = sum(len(p.vertices) - 2 for p in o.data.polygons)
         print(f'PART {o.name}: {n}')

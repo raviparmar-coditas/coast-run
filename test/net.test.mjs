@@ -62,7 +62,7 @@ test('three seconds without network: back in the same race', () => { const R = p
 test('gone for good: the others race on', () => { const R = play({ people: 3, seed: 6, drop: { who: 2, at: 25, secs: 999 } }); const a = R.devices[0]; assert.ok(a.board.at(-1).left); assert.ok(a.log.includes('left')); assert.ok(R.devices[2].log.filter(k => k === 'lost').length >= 1); });
 test('one canister never goes to two people', () => { const R = play({ people: 6, seed: 7, kicks: false }); check('cans, 6', R); assert.ok(count(R, 'can').reduce((a, b) => a + b) <= 6); assert.ok(count(R, 'can').reduce((a, b) => a + b) > 0); });
 
-for (const [road, whos] of [['coast', ['bones', 'classic']], ['mountain', ['kage', 'spark', 'volt', 'kage']]]) test(`${road}: powers over an uneven network`, () => {
+for (const [road, whos] of [['coast', ['bones', 'riko']], ['mountain', ['kage', 'spark', 'volt', 'kage']]]) test(`${road}: powers over an uneven network`, () => {
   const R = play({ people: whos.length, seed: 3, delay: .04, jitter: .02, road, whos }); check(`${road}, ${whos.length} people`, R);
   for (const D of R.devices) { assert.equal(D.q.road, road); assert.equal(D.q.who, whos[D.i]); for (const v of D.net.views) if (!v.ai) assert.equal(v.who, whos[+v.name.slice(1)]); }
   const seen = R.devices.map(D => JSON.stringify([...D.net.views, D.q].map(v => [v.id, v.who]).sort())); assert.ok(seen.every(s => s === seen[0]), 'everyone sees the same riders'); assert.ok(count(R, 'kick').reduce((a, b) => a + b) > 0, 'some powers landed');

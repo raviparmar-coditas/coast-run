@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, lerp } from './track.js';
 import { CAST } from './cast.js';
+import { surface } from './cloth.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0);
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
@@ -18,7 +19,7 @@ function basis(up, a) {                        // turns the rest pose (up +Y, fa
   const z = new THREE.Vector3().crossVectors(x, y);
   return Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
-const GLOWS = { glow: 1.5, ghost: 1.6, eyeglow: 1.4 };   // materials that shine by themselves, and how much
+const TWO_SIDED = new Set(['haori', 'sock']), GLOWS = { glow: 1.5, ghost: 1.6 };   // materials that shine by themselves, and how much
 const facing = a => V(Math.sin(a), 0, Math.cos(a));
 function joint(a, b, l1, l2, pole) {           // knee or elbow position; b is pulled in if out of reach
   const d = b.clone().sub(a), len = Math.min(d.length(), (l1 + l2) * .998); d.normalize();
@@ -44,10 +45,10 @@ const POSES = {
 };
 const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? mix(a[k], b[k], t) : lerp(a[k], b[k], t)]));
 
-// castSource: every part of every rider on one skeleton. look: { who, kit: accent colour, shirt: texture,
-// colours: { helmet, stripe, jeans, wheel, skin }, ghost: true }
+// castSource: every part of every rider on one skeleton. look: { who, kit: accent colour,
+// colours: { wheel, … } by material, ghost: true }
 export function makeRider(castSource, boardSource, look = {}) {
-  const who = CAST[look.who ?? 'classic'], riderModel = clone(castSource), boardModel = boardSource.clone(true);   // the originals stay in their rest pose
+  const who = CAST[look.who ?? 'riko'], riderModel = clone(castSource), boardModel = boardSource.clone(true);   // the originals stay in their rest pose
   const every = new Set(Object.values(CAST).flatMap(c => c.parts)), spare = [];
   riderModel.traverse(o => { if (every.has(o.name) && !who.parts.includes(o.name)) spare.push(o); }); for (const o of spare) o.removeFromParent();
   const root = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
@@ -58,9 +59,10 @@ export function makeRider(castSource, boardSource, look = {}) {
     o.frustumCulled = false; o.castShadow = o.receiveShadow = !ghost;
     if (ghost) { o.material = ghost; o.renderOrder = 2; return; }
     const name = o.material.name, col = look.colours?.[name] ?? who.colours?.[name], fresh = !paint[name]; o.material = paint[name] ??= o.material.clone(); if (!fresh) return;
-    if (name === 'shirt') { o.material.map = look.shirt; o.material.color.set(0xffffff); } else if (name === 'kit') o.material.color.set(look.kit ?? who.own); else if (col !== undefined) o.material.color.set(col);
+    if (name === 'kit') o.material.color.set(look.kit ?? who.own); else if (col !== undefined) o.material.color.set(col);
     if (GLOWS[name]) { o.material.emissive.set(o.material.color); o.material.emissiveIntensity = GLOWS[name]; }
-    if (who.parts.includes('kage_scarf') && name === 'kit') o.material.side = THREE.DoubleSide;
+    if (TWO_SIDED.has(name) || (name === 'kit' && who.flow === 'scarf')) o.material.side = THREE.DoubleSide;
+    surface(o.material, who.accent);
   });
 
   const bones = {}, rest = {}; body.updateMatrixWorld(true);
@@ -78,7 +80,7 @@ export function makeRider(castSource, boardSource, look = {}) {
   }
   const aim = (from, dir, q0) => Q().setFromUnitVectors(from.clone().normalize().applyQuaternion(q0), dir.clone().normalize()).multiply(q0);
 
-  const turn = (x, y, z) => Q().setFromEuler(new THREE.Euler(x, y, z)), has = n => who.parts.includes(n), s = { yaw: 0, roll: 0, fall: 0, bob: 0 };
+  const turn = (x, y, z) => Q().setFromEuler(new THREE.Euler(x, y, z)), s = { yaw: 0, roll: 0, fall: 0, bob: 0 };
   function update(q, dt, t) {
     const crash = q.crashed > 0;
     s.fall = damp(s.fall, crash ? 1 : 0, crash ? 9 : 30, dt);
@@ -89,7 +91,7 @@ export function makeRider(castSource, boardSource, look = {}) {
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
     const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
-    const byFoot = look.who === undefined || look.who === 'classic';                                             // the others use their hands
+    const byFoot = look.who === undefined || look.who === 'riko';                                             // the others use their hands
     P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, 1)), byFoot ? up : up * (.55 + .45 * out));
     const buzz = Math.sin(s.bob) * .004 + Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
@@ -140,11 +142,11 @@ export function makeRider(castSource, boardSource, look = {}) {
       put('hand' + k, cur['forearm' + k].clone());
     });
 
-    if (has('kage_scarf')) {                   // hangs when slow, streams when fast
-      const wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, .02, wind), lerp(-.22, -1, wind)); if (crash) aimed.set(.3, .2, -1);
+    if (who.flow) {                            // a scarf or long hair: hangs when slow, streams when fast
+      const f = who.flow, wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, f === 'pony' ? -.18 : -.04, wind), lerp(-.32, -1, wind)); if (crash) aimed.set(.3, .2, -1);
       for (let i = 1; i <= 3; i++) {
-        const dir = aimed.clone().add(V(Math.sin(t * 7.5 - i * 1.2) * .09 * i * wind - q.lean * .25, Math.sin(t * 9.7 - i * 1.5) * .08 * i * wind, 0));
-        put('scarf' + i, aim(seg('scarf1', 'scarf3'), dir, Q()));
+        const dir = aimed.clone().add(V(Math.sin(t * 7.5 - i * 1.2) * .09 * i * wind + Math.sin(t * 1.9 - i * .6) * .05 * i - q.lean * .25, Math.sin(t * 9.7 - i * 1.5) * .08 * i * wind, 0));
+        put(f + i, aim(seg(f + '1', f + '3'), dir, Q()));
       }
     }
 
@@ -155,19 +157,6 @@ export function makeRider(castSource, boardSource, look = {}) {
       board.position.set(-.9 * s.fall, Math.sin(Math.min(1, s.fall) * 3.1) * .5, 1.3 * s.fall); board.rotation.set(s.fall * 2.9, s.fall * 1.4, 0);
     }
   }
-  return { root, body, board, update, bones, ghost, paint, who: look.who ?? 'classic' };
-}
-
-export function shirtTexture(cloth = '#e9e5da', sky = '#e8a33a', sun = '#c9472b', sea = '#1f5d78') {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
-  g.fillStyle = cloth; g.fillRect(0, 0, 1024, 512);
-  const stamp = (x, y, r) => {                 // sun over waves
-    g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip();
-    g.fillStyle = sky; g.fillRect(x - r, y - r, 2 * r, 2 * r); g.fillStyle = sun; g.beginPath(); g.arc(x, y - r * .05, r * .52, 0, 7); g.fill();
-    [sea, '#e9e5da', sea].forEach((col, i) => { g.fillStyle = col; g.beginPath(); g.moveTo(x - r, y + r); for (let k = 0; k <= 30; k++) g.lineTo(x - r + k / 15 * r, y + r * (.12 + i * .24) + Math.sin(k * .9 + i * 2) * r * .07); g.lineTo(x + r, y + r); g.fill(); });
-    g.restore(); g.lineWidth = r * .08; g.strokeStyle = '#1b2c3a'; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
-  };
-  stamp(768, 190, 92); stamp(310, 160, 24);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8;
-  return t;
+  const fine = []; root.traverse(o => { if (/_(bits|kit)/.test(o.name) || /_(bits|kit)/.test(o.parent?.name)) fine.push(o); });   // what is too small to see from afar
+  return { root, body, board, update, bones, ghost, paint, fine, who: look.who ?? 'riko' };
 }

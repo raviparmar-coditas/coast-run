@@ -72,12 +72,12 @@ class Clay:
         h = np.clip(.5 + .5 * (self.d - d) / k, 0, 1)
         self.d = self.d * (1 - h) + d * h - k * h * (1 - h)
 
-    def cap(self, a, b, ra, rb, k=.02, squash=(1, 1, 1)):
+    def cap(self, a, b, ra, rb, k=.02, squash=(1, 1, 1), sub=False):
         q = np.array(squash, float)
         a, b, p = np.array(a) / q, np.array(b) / q, self.p / q
         ba = b - a
         t = np.clip(((p - a) @ ba) / (ba @ ba), 0, 1)
-        self.add((np.linalg.norm(p - a - t[..., None] * ba, axis=-1) - (ra + (rb - ra) * t)) * q.min(), k)
+        self.add((np.linalg.norm(p - a - t[..., None] * ba, axis=-1) - (ra + (rb - ra) * t)) * q.min(), k, sub)
 
     def ell(self, c, r, k=.02, sub=False):
         p, r = self.p - np.array(c), np.array(r)
@@ -103,6 +103,19 @@ class Clay:
         o = obj_from(name, pts * self.h + self.lo, quads, [material])
         bm = bmesh.new()
         bm.from_mesh(o.data)
+        left = set(bm.verts)                 # drop crumbs that came loose from thin tips
+        while left:
+            isle, todo = set(), [left.pop()]
+            while todo:
+                v = todo.pop()
+                isle.add(v)
+                for e in v.link_edges:
+                    u = e.other_vert(v)
+                    if u in left:
+                        left.discard(u)
+                        todo.append(u)
+            if len(isle) < 60:
+                bmesh.ops.delete(bm, geom=list(isle), context='VERTS')
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(o.data)
         bm.free()
@@ -175,88 +188,6 @@ def recolour(o, extra, test, cuts=()):
     for p in o.data.polygons:
         if test(p.center):
             p.material_index = k
-
-
-def rider_parts():
-    both = lambda fn: [fn(1), fn(-1)]
-    m = lambda p, s: (p[0] * s, p[1], p[2])
-    mid = lambda a, b, t: tuple(a[i] + (b[i] - a[i]) * t for i in range(3))
-    parts = []
-
-    c = Clay((-.62, -.18, .98), (.62, .16, 1.82), .0085)            # head and arms
-    c.ell((0, .005, 1.685), (.077, .096, .105))
-    c.ell((0, -.035, 1.615), (.055, .062, .062), .03)
-    c.ell((0, -.105, 1.655), (.013, .02, .022), .015)
-    c.cap((0, .01, 1.44), (0, 0, 1.60), .058, .05, .02)
-    both(lambda s: c.ell((s * .079, .01, 1.665), (.012, .02, .03), .008))
-    both(lambda s: c.cap(m(mid(SH, EL, .6), s), m(EL, s), .044, .041))
-    both(lambda s: c.cap(m(EL, s), m(WR, s), .042, .028))
-    o = c.mesh('skin', mat('skin', (.55, .30, .19), .55), 4200)
-    skin(o, ['neck', 'head', 'chest', 'upperarmL', 'upperarmR', 'forearmL', 'forearmR'], .018)
-    parts.append(o)
-
-    c = Clay((-.42, -.2, .86), (.42, .2, 1.56), .008)               # tee
-    c.ell((0, .0, 1.32), (.168, .112, .19))
-    c.ell((0, .0, 1.08), (.158, .115, .24), .05)
-    c.cap((-.135, .005, 1.425), (.135, .005, 1.425), .062, .062, .04)
-    both(lambda s: c.cap(m(SH, s), m(mid(SH, EL, .74), s), .061, .068, .035))
-    c.cloth(.0045, 1.3)
-    c.cut(.905 + .012 * np.sin(c.p[..., 0] * 22) - c.p[..., 2])
-    c.ell((0, 0, .89), (.142, .099, .10), sub=True)
-    c.ell((0, -.01, 1.53), (.074, .07, .06), sub=True)
-    o = c.mesh('shirt', mat('shirt', (.86, .85, .81), .9), 6500)
-    skin(o, ['hips', 'spine', 'chest', 'upperarmL', 'upperarmR'], .035)
-    uv = o.data.uv_layers.new(name='UVMap')                         # left half front, right half back
-    for p in o.data.polygons:
-        for li in p.loop_indices:
-            v = o.data.vertices[o.data.loops[li].vertex_index].co
-            back = p.center.y > 0
-            u = .25 + v.x * .6 if not back else .75 - v.x * .6
-            uv.data[li].uv = (u, (v.z - .85) / .7)
-    parts.append(o)
-
-    c = Clay((-.26, -.19, .06), (.26, .19, 1.10), .0088)            # jeans
-    c.ell((0, .005, .965), (.150, .108, .125))
-    both(lambda s: c.cap(m(HIP, s), m(KN, s), .094, .072, .03))
-    both(lambda s: c.cap(m(KN, s), m((.112, .012, .11), s), .071, .069, .03))
-    both(lambda s: c.ell((s * .07, .06, .92), (.085, .075, .095), .03))
-    c.cloth(.006, 4.1)
-    c.cut(.085 - c.p[..., 2])
-    c.cut(np.where(c.p[..., 2] < .84, .009 - np.abs(c.p[..., 0]), -1))
-    o = c.mesh('jeans', mat('jeans', (.045, .085, .17), .92), 6500)
-    skin(o, ['hips', 'spine', 'thighL', 'thighR', 'shinL', 'shinR'], .035)
-    parts.append(o)
-
-    c = Clay((-.2, -.26, -.01), (.2, .1, .16), .006)                # shoes
-    both(lambda s: c.cap(m((.112, .035, .042), s), m((.122, -.075, .045), s), .043, .046, .02))
-    both(lambda s: c.cap(m((.122, -.075, .042), s), m((.128, -.175, .034), s), .046, .038, .02))
-    both(lambda s: c.cap(m((.112, .02, .06), s), m((.112, .012, .115), s), .042, .046, .02))
-    c.cut(.002 - c.p[..., 2])
-    c.cut(c.p[..., 2] - .125)
-    o = c.mesh('shoes', mat('shoe', (.035, .035, .04), .75), 2600)
-    recolour(o, mat('sole', (.82, .80, .74), .8), lambda p: p.z < .026, [((0, 0, .026), (0, 0, 1))])
-    skin(o, ['footL', 'footR'], .05)
-    parts.append(o)
-
-    c = Clay((-.16, -.2, 1.58), (.16, .2, 1.88), .0065)             # helmet
-    c.ell((0, .012, 1.715), (.112, .138, .122))
-    c.cut(1.672 + .16 * np.clip(-c.p[..., 1] - .02, 0, .2) - c.p[..., 2] - .22 * np.clip(c.p[..., 1], 0, .06))
-    c.ell((0, .008, 1.68), (.094, .118, .105), sub=True)
-    o = c.mesh('helmet', mat('helmet', (.42, .012, .015), .28), 2800)
-    recolour(o, mat('stripe', (.85, .83, .78), .35), lambda p: abs(p.x) < .022, [((.022, 0, 0), (1, 0, 0)), ((-.022, 0, 0), (1, 0, 0))])
-    skin(o, ['head'], .05)
-    parts.append(o)
-
-    c = Clay((-.76, -.12, .82), (.76, .1, 1.10), .0075)             # slide gloves
-    both(lambda s: c.cap(m(mid(EL, WR, .86), s), m(WR, s), .037, .034, .015))
-    both(lambda s: c.cap(m(WR, s), m(HA, s), .034, .037, .02))
-    both(lambda s: c.cap(m(HA, s), m((.685, -.025, .895), s), .034, .02, .02))
-    both(lambda s: c.cap(m((.585, -.03, 1.0), s), m((.612, -.085, .955), s), .017, .013, .012))
-    o = c.mesh('gloves', mat('glove', (.02, .02, .022), .7), 2200)
-    skin(o, ['forearmL', 'handL', 'forearmR', 'handR'], .012)
-    parts.append(o)
-
-    return parts
 
 
 def make_rig(parts):

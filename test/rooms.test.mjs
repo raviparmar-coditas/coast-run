@@ -47,8 +47,8 @@ test('an old page is told to reload', () => { const w = world('src-new'), a = w.
 
 test('everyone picks a rider, the host picks the road, nonsense falls back', () => {
   const w = world(), a = w.person(), b = w.person(); a.say({ t: 'create', name: 'Ann', who: 'spark', road: 'mountain' }); b.say({ t: 'join', code: a.last('seat').code, name: 'Bob', who: '__proto__' });
-  assert.equal(b.last('room').road, 'mountain'); assert.deepEqual(b.last('room').players.map(p => p.who), ['spark', 'classic']);
-  b.say({ t: 'who', who: 'volt' }); assert.deepEqual(a.last('room').players.map(p => p.who), ['spark', 'volt']); b.say({ t: 'who', who: { x: 1 } }); assert.equal(a.last('room').players[1].who, 'classic');
+  assert.equal(b.last('room').road, 'mountain'); assert.deepEqual(b.last('room').players.map(p => p.who), ['spark', 'riko']);
+  b.say({ t: 'who', who: 'volt' }); assert.deepEqual(a.last('room').players.map(p => p.who), ['spark', 'volt']); b.say({ t: 'who', who: { x: 1 } }); assert.equal(a.last('room').players[1].who, 'riko');
   b.say({ t: 'road', road: 'coast' }); assert.equal(a.last('room').road, 'mountain'); a.say({ t: 'road', road: 'coast' }); assert.equal(b.last('room').road, 'coast');
   a.say({ t: 'start' }); const g = b.last('grid'); assert.equal(g.road, 'coast'); assert.equal(g.riders.length, 6); assert.ok(g.riders.every(r => typeof r.who === 'string'));
   a.say({ t: 'road', road: 'coast' }); w.wait(6, beat(w, a, b)); assert.equal(b.last('room').road, 'coast'); assert.ok(b.last('snap'));

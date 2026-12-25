@@ -23,3 +23,10 @@ Agreed with the owner on 2026-12-25. Built and tried on one laptop first; publis
 - Solo races on Coast play out exactly as recorded (`test/solo.json`), and old best scores and ghosts still count.
 - On every road: downhill all the way, land does not fold, nothing solid on the tarmac, canisters on the tarmac, the autopilot finishes with few crashes.
 - Phones load one road, at most the riders in the race, and stay as smooth as on Coast.
+
+## Changed while building (this replaces what is above where they differ)
+
+- **Two natural roads:** Coast and Mountains. No city, and nothing man-made but the road on the mountain. The city and the dragon are kept on the local branch `more-roads-shelved`.
+- **Six anime riders, no ordinary one:** Riko, Spark, Kage, Volt, Bones, Ren. Unknown names fall back to Riko.
+- **Riko kicks; the others have a power** that reaches riders up to 12 m ahead. A power hurts less, returns more slowly and leaves a shorter grudge (`POWER` in `src/fight.js`). Over 50 races each, against mixed rivals, powers averaged place 1.9 and kicks 1.6.
+- A rider without a name (old recordings, `test/solo.json`) still kicks exactly as before.

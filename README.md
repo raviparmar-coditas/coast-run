@@ -7,13 +7,15 @@ A small downhill longboard race that runs in the browser (Three.js). Start it fr
 
 then open http://localhost:3000. Any other static server works too, but only for solo play.
 
+Pick one of six riders and one of two roads (Coast, Mountains). Each road keeps its own best score and ghost.
+
 | Key | Does |
 |---|---|
 | ← → (or A D) | steer |
 | ↑ (or W) | push when slow, tuck when fast |
 | ↓ (or S) | foot brake |
 | Space | slide: turns much tighter, burns speed, scores |
-| F | kick the rider beside you, left or right |
+| F | your rider's move: Riko kicks the rider beside you, the others use a power on a rider up to 12 m ahead |
 | E | boost: two seconds of hard push, one from the tank |
 | R / P / M / G | restart / pause / sound / ghost |
 
@@ -21,6 +23,7 @@ Tucking is fastest but turns worst, so stand up or slide for the marked bends.
 
 - **Rivals:** five other skaters ride the same physics. Tuck in behind one to fill the slipstream bar, then pull out for a boost.
 - **Fighting:** a kick shoves a rival, slows them and costs them balance. Three quick kicks, or one into the rail, put them down. Kicked rivals come after you and kick back; Theo and Remy may start it. Watch for the raised knee and steer away. Missing costs speed, and you cannot kick mid-slide.
+- **Powers:** Spark, Kage, Volt, Bones and Ren reach riders ahead instead. A power does less harm than a kick, takes longer to come back, and angers rivals for a shorter time, so both ways win about as often.
 - **Booster:** the tank holds three boosts and starts with one. Blue canisters on the road give a whole one; knockdowns, close passes, slides and kicks each fill part of one. A crash ends a boost, and rivals have none.
 - **Combos:** slides, close passes, overtakes, kicks and knockdowns each add points to a pot and one to the multiplier (up to ×8). It pays out when you stop linking tricks for 4.5 seconds. A crash loses it.
 - **Ghost:** your fastest finished run is saved in the browser and rides with you next time.
@@ -47,19 +50,22 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick
 
 ## Where things are
 
-- `src/track.js`: the road, the land and where every prop goes. Edit `SEGMENTS` to change the course.
+- `src/track.js`: the road, the land and where every prop goes. `src/courses.js`: the roads themselves (`COURSES`: segments, canisters). `src/scenery.js`: the mountain's pines and petals.
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
-- `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: kicks, balance and grudges (tuning numbers in `F`). `src/boost.js`: the tank and where canisters lie (`CANS`). `src/ghost.js`: recording and replaying a run.
+- `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: kicks, powers, balance and grudges (tuning numbers in `F` and `POWER`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether kicks land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
-- `src/rider.js`: poses the rider from the ride state (`POSES`).
+- `src/cast.js`: the six riders as data (parts, colours, move, boost). `src/rider.js`: builds one and poses it from the ride state (`POSES`). `src/cloth.js`: folds, weave, hair and metal painted on by the graphics card. `src/effects.js`: how each power and boost looks. `src/picker.js`: the rider and road tiles.
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
-  `blender -b --factory-startup --python blender/build_assets.py -- rider assets` (or board, wagon, oaks, rocks)
+  `blender -b --factory-startup --python blender/build_assets.py -- board assets` (or wagon, oaks, rocks)
+- `blender/build_cast.py -- cast assets`: the riders, all on one skeleton in `assets/cast.glb`; `blender/details.py` adds their laces, straps and faces. `blender/build_scenery.py -- pines assets`: the pines.
 
 ## Checks
 
 - `node --test test/game.test.mjs`: road, props and physics rules
 - `node --test test/fight.test.mjs`: kicking rules, and full races with fighting
+- `node --test test/powers.test.mjs`: power rules, and that powers and kicks win about as often
+- `node --test test/cast.test.mjs test/courses.test.mjs`: riders and roads
 - `node --test test/server.test.mjs`: what the lab's server hands out
 - `node --test test/boost.test.mjs`: booster rules, and how much it helps over ten races
 - `node --test test/solo.test.mjs`: solo races play out exactly as recorded

@@ -28,7 +28,7 @@ export function makeLobby({ net, back, mine, pick }) {
 
   function room(m) {
     const inside = !!m, host = inside && m.host === m.you, here = inside ? m.players.filter(p => p.on).length : 0;
-    $('fform').hidden = inside; $('froom').hidden = !inside; $('fback').hidden = inside; if (!inside) return;
+    $('fform').hidden = inside; $('froom').hidden = !inside; $('fback').hidden = inside; $('friends').classList.toggle('guest', inside && !host); if (!inside) return;
     $('fcodebig').textContent = m.code; picker.show(m.players.find(p => p.id === m.you).who, m.road, !host); $('froad').textContent = host ? `Road: ${COURSES[m.road].name}` : `${m.players.find(p => p.id === m.host).name} picked ${COURSES[m.road].name}`;
     $('fhow').textContent = m.lan ? 'Friends on the same WiFi scan this, or open' : 'Friends scan this, or open';
     const local = /^(localhost|127\.|\[::1\])/.test(location.host), origin = local ? m.lan : location.origin, link = origin && `${origin}/?room=${m.code}`;
