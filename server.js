@@ -1,7 +1,8 @@
 // Serves the game for Coditas Lab (and locally: `node server.js`, then http://localhost:3000).
 // Only the files the game needs are public: index.html, src/, assets/, vendor/.
 import { createServer } from 'node:http';
-import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createReadStream, readdirSync, readFileSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,21 +12,28 @@ const port = Number(process.env.PORT) || 3000;
 const PUBLIC = ['src', 'assets', 'vendor'];
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.glb': 'model/gltf-binary' };
 
+// The network in front of the lab keeps .js files for hours, whatever we ask. So each release serves its
+// code from a folder named after its contents (src-1a2b3c.../), and a page can never get old or mixed files.
+const hash = createHash('sha256');
+for (const f of readdirSync(join(root, 'src')).sort()) hash.update(f).update(readFileSync(join(root, 'src', f)));
+const release = `src-${hash.digest('hex').slice(0, 10)}`;
+const page = readFileSync(join(root, 'index.html'), 'utf8').replace('src="src/main.js"', `src="${release}/main.js"`);
+
 createServer(async (req, res) => {
   const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (path === '/health') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
-  const rel = path === '/' ? 'index.html' : normalize(path.slice(1));
-  const allowed = rel === 'index.html' || PUBLIC.some(dir => rel.startsWith(dir + sep));
+  if (path === '/' || path === '/index.html') return res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' }).end(page);
+  let rel = normalize(path.slice(1)); if (rel.startsWith(release + sep)) rel = 'src' + rel.slice(release.length);
+  const allowed = PUBLIC.some(dir => rel.startsWith(dir + sep));
   const file = join(root, rel);
   try {
     if (!allowed || rel.includes('..') || !(await stat(file)).isFile()) throw 0;
-    // code is always fetched fresh, or a release could mix old and new files and fail to start
     res.writeHead(200, {
       'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      'cache-control': rel === 'index.html' || rel.startsWith('src' + sep) ? 'no-cache' : 'public, max-age=3600',
+      'cache-control': 'public, max-age=3600',
     });
     createReadStream(file).pipe(res);
   } catch {
-    res.writeHead(404, { 'content-type': 'text/plain' }).end('Not found');
+    res.writeHead(404, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('Not found');
   }
 }).listen(port, '0.0.0.0', () => console.log(`Coast Run on http://localhost:${port}`));

@@ -32,6 +32,8 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick
 
 `./deploy.sh` puts the game live at https://coast-run-longboard.netlify.app (needs the Netlify CLI, signed in). The score sits above the bottom corner to leave room for Netlify's badge.
 
+**Coditas Lab:** pushing `main` to the lab's GitHub repo puts it live at https://coast-run.coditas.net in about half a minute. `server.js` gives the code a new address in every release, so nobody gets old files.
+
 ## Where things are
 
 - `src/track.js`: the road, the land and where every prop goes. Edit `SEGMENTS` to change the course.
@@ -46,6 +48,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Kick
 
 - `node --test test/game.test.mjs`: road, props and physics rules
 - `node --test test/fight.test.mjs`: kicking rules, and full races with fighting
+- `node --test test/server.test.mjs`: what the lab's server hands out
 - `node --test test/boost.test.mjs`: booster rules, and how much it helps over ten races
 - `node test/drive.mjs`: full autopilot races, printing where and why riders crash
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
