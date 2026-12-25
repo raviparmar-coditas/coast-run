@@ -10,7 +10,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // ---------------------------------------------------------------- shapes
 const stuff = {
   steel: () => new THREE.MeshStandardMaterial({ color: 0xdfe5ee, metalness: .85, roughness: .22 }), dark: () => new THREE.MeshStandardMaterial({ color: 0x15161c, metalness: .25, roughness: .5 }),
-  gold: () => new THREE.MeshStandardMaterial({ color: 0xe0a83a, metalness: .85, roughness: .3 }), wood: () => new THREE.MeshStandardMaterial({ color: 0x3a1d14, roughness: .55 }), white: () => new THREE.MeshStandardMaterial({ color: 0xe9ecf2, metalness: .3, roughness: .4 }),
+  gold: () => new THREE.MeshStandardMaterial({ color: 0xe0a83a, metalness: .85, roughness: .3 }), wood: () => new THREE.MeshStandardMaterial({ color: 0x3a1d14, roughness: .55 }), ash: () => new THREE.MeshStandardMaterial({ color: 0xd9a05c, roughness: .42 }), white: () => new THREE.MeshStandardMaterial({ color: 0xe9ecf2, metalness: .3, roughness: .4 }),
   blue: () => new THREE.MeshStandardMaterial({ color: 0x1c3fb8, roughness: .3, metalness: .2 }), kit: () => new THREE.MeshStandardMaterial({ roughness: .5, metalness: .15 }), light: hex => new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 1.7, roughness: .4 }),
 };
 const plain = g => { const o = g.index ? g.toNonIndexed() : g; o.deleteAttribute('uv'); return o; };
@@ -37,6 +37,7 @@ function sword(long, grip, w, curve, bound) {
 const SCYTHE = t => [1.12 - .10 * t - .34 * t * t, -.03 + .74 * Math.sin(t * 1.35)], REAP = t => .115 * Math.sqrt(1 - t * .985) * (.55 + .45 * Math.min(1, t * 6));
 const MODELS = {
   staff: () => ({ blue: [tube(.022, .022, -.62, 1.02)], kit: [tube(.0245, .0245, -.56, -.44), tube(.0245, .0245, .64, .84)], gold: [tube(.027, .027, -.72, -.60), tube(.027, .027, 1.00, 1.12), knob(.030, -.73, .7), knob(.030, 1.13, .7), tube(.0235, .0235, -.40, -.385), tube(.0235, .0235, .60, .615)], dark: [tube(.0225, .0225, -.16, .16)] }),
+  bat: () => ({ ash: [plain(new THREE.LatheGeometry([[0, -.115], [.029, -.112], [.031, -.100], [.020, -.088], [.0165, -.06], [.0165, .10], [.021, .24], [.032, .42], [.041, .56], [.043, .70], [.040, .755], [.026, .785], [0, .792]].map(p => new THREE.Vector2(...p)), 20))], kit: [tube(.0195, .0195, -.080, .115), tube(.0345, .0385, .43, .50), tube(.0455, .0455, .66, .685)], dark: [tube(.0210, .0210, .115, .130), tube(.0402, .0410, .515, .530)] }),
   blade: () => sword(.64, .16, .056, .045, .036),
   katana: () => sword(.94, .26, .052, .10, .046),
   hammer: () => ({ dark: [tube(.021, .021, -.34, .66), tube(.036, .036, .60, .68), slab(.155, .150, .20, .74)], white: [slab(.180, .175, .10, .74, .135), slab(.180, .175, .10, .74, -.135), knob(.030, -.35)], kit: [slab(.192, .187, .032, .74, .135, .02), slab(.192, .187, .032, .74, -.135, .02), tube(.0245, .0245, -.26, -.04)], glow: [slab(.160, .050, .205, .74), slab(.050, .156, .205, .74), slab(.110, .105, .012, .74, .190), slab(.110, .105, .012, .74, -.190), tube(.024, .024, .30, .32), tube(.024, .024, .38, .40), tube(.024, .024, .46, .48)] }),
@@ -56,6 +57,7 @@ const USE = {
   staff: { long: 1.13, carry: [-.42, .58, -.70], edge: [0, 0, 1], hand: [-.34, .98, -.40], slide: .30, back: -.38, gap: .42 },
   hammer: { long: .84, carry: [-.30, .62, -.72], edge: [-.7, .1, .3], hand: [-.32, 1.10, -.26], gap: .24, chop: true },
   scythe: { long: 1.16, carry: [-.30, .86, -.42], edge: [-1, .1, -.2], hand: [-.36, 1.00, -.36], gap: .28 },
+  bat: { long: .79, carry: [-.34, .66, -.66], edge: [0, 0, 1], hand: [-.32, 1.08, -.30], gap: .085 },
   katana: { long: .98, carry: [-.52, -.10, -.85], edge: [-.2, -1, 0], hand: [-.34, .98, -.44], gap: .13 },
   blade: { long: .68, carry: [-.50, .10, -.86], edge: [-.2, -1, 0], hand: [-.36, .98, -.40], other: [.62, .10, -.78] },
 };

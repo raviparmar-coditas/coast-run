@@ -28,5 +28,5 @@ Agreed with the owner on 2026-12-25. Built and tried on one laptop first; publis
 
 - **Two natural roads:** Coast and Mountains. No city, and nothing man-made but the road on the mountain. The city and the dragon are kept on the local branch `more-roads-shelved`.
 - **Six anime riders, no ordinary one:** Riko, Spark, Kage, Volt, Bones, Ren. Unknown names fall back to Riko.
-- **Riko kicks; the others swing a weapon:** staff, twin blades, shock hammer, scythe, katana (`src/weapons.js`). Thrown powers were built first and dropped: the owner did not like how they looked. All weapons have the same strength (`WEAPON` in `src/fight.js`): further reach than a foot, less harm, longer between swings. Over 50 races each, against mixed rivals, weapons averaged place 1.7 and kicks 1.8.
+- **Every rider swings a weapon:** baseball bat (Riko, who kicked at first), staff, twin blades, shock hammer, scythe, katana (`src/weapons.js`). Thrown powers were built first and dropped: the owner did not like how they looked. All weapons have the same strength (`WEAPON` in `src/fight.js`).
 - A rider without a name (old recordings, `test/solo.json`) still kicks exactly as before.

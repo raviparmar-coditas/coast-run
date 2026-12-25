@@ -38,8 +38,6 @@ const POSES = {
   heel: { p: [.30, .56, -.12], t: [-.26, 1, .50], hip: -.15, chest: -.10, L: [.62, .98, .42], R: [-.55, 1.02, .34] },
   toe: { p: [-.13, .68, -.02], t: [-.34, 1, .30], hip: -1.95, chest: -1.25, L: [.10, 1.28, .66], R: [-.72, .34, -.16] },
   brake: { p: [.05, .90, -.10], t: [-.05, 1, -.02], hip: -.8, chest: -.5, L: [.46, 1.08, .20], R: [-.44, 1.06, -.10] },
-  kickR: { p: [.13, .86, .02], t: [.42, 1, .06], hip: -.75, chest: -.55, L: [.62, 1.12, .22], R: [-.22, 1.12, .30] },   // weight goes over the other foot
-  kickL: { p: [-.11, .86, -.06], t: [-.42, 1, .06], hip: -.30, chest: -.15, L: [.22, 1.12, .32], R: [-.62, 1.12, .08] },
   castAhead: { p: [.03, .78, -.04], t: [-.06, 1, .42], hip: -.55, chest: -.12, L: [.13, 1.24, .70], R: [-.11, 1.22, .68] },   // both palms at whoever is ahead
   castL: { p: [-.04, .80, -.04], t: [-.16, 1, .10], hip: -.30, chest: .75, L: [.74, 1.26, .16], R: [.62, 1.20, .02] },          // ...or at your side
   castR: { p: [.08, .80, -.04], t: [.16, 1, .10], hip: -1.45, chest: -1.55, L: [-.60, 1.22, .20], R: [-.74, 1.26, .04] },
@@ -54,7 +52,7 @@ export function makeRider(castSource, boardSource, look = {}) {
   riderModel.traverse(o => { if (every.has(o.name) && !who.parts.includes(o.name)) spare.push(o); }); for (const o of spare) o.removeFromParent();
   const root = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
   root.add(board, body); body.add(riderModel);
-  const weapon = who.weapon && arm(who.weapon, body, look.kit ?? who.own, who.arc);
+  const weapon = arm(who.weapon, body, look.kit ?? who.own, who.arc);
   const ghost = look.ghost && new THREE.MeshStandardMaterial({ color: 0x4fc3f0, emissive: 0x1f8fc8, emissiveIntensity: .6, transparent: true, opacity: .55, roughness: .4 });
   root.traverse(o => {
     if (!o.isMesh || o.name === 'arc') return;
@@ -94,9 +92,9 @@ export function makeRider(castSource, boardSource, look = {}) {
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
     const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
-    const byFoot = !weapon, swing = weapon?.step(q, dt);                                                       // everyone else swings a weapon
-    P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, .6)), up);
-    if (weapon && up > 0) P = { ...P, chest: P.chest - q.kickSide * up * (.45 - .55 * swing.p), t: [P.t[0] - q.kickSide * up * .10 * swing.p, P.t[1], P.t[2]] };   // wind up, then turn into it
+    const swing = weapon.step(q, dt);
+    P = blend(P, blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, .6)), up);
+    if (up > 0) P = { ...P, chest: P.chest - q.kickSide * up * (.45 - .55 * swing.p), t: [P.t[0] - q.kickSide * up * .10 * swing.p, P.t[1], P.t[2]] };   // wind up, then turn into it
     const buzz = Math.sin(s.bob) * .004 + Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
 
@@ -125,10 +123,6 @@ export function makeRider(castSource, boardSource, look = {}) {
         const c = t * 5.2, w = q.push; foot.lerp(V(-.24, .02 + Math.max(0, Math.sin(c)) * .16, -.10 + Math.cos(c) * .42), w); footYaw = lerp(footYaw, -.1, w); lift = Math.max(0, -Math.cos(c)) * .5 * w;
       }
       if (!front && q.brake > .02) { foot.lerp(V(-.26, .015, .02), q.brake); footYaw = lerp(footYaw, -.05, q.brake); }
-      if (byFoot && i === kicker && up > .01) {          // knee up beside you, then straight out at them
-        const w = q.kickSide, knee = V(-w * .30, .46, .02), hit = V(-w * 1.0, .80, .10 + clamp(q.kickAim ?? 0, -.6, .6));
-        foot.lerp(knee.lerp(hit, out), up); footYaw = lerp(footYaw, -w * 1.2, up); lift = lerp(lift, -.9 * out, up);
-      }
       const footQ = Q().setFromEuler(new THREE.Euler(lift, footYaw, 0, 'YXZ'));
       const ankle = foot.clone().add(V(0, rest['foot' + k].p.y, 0).applyQuaternion(footQ));
       const hip = at('thigh' + k, 'hips', cur.hips, pelvis);
@@ -139,19 +133,19 @@ export function makeRider(castSource, boardSource, look = {}) {
       put('foot' + k, footQ);
 
       const hand = V(...P[k]); hand.y += buzz * 2 + crouch; hand.x -= q.lean * .20 * (1 - q.slide) + jolt * .25; hand.y += Math.abs(jolt) * .22;
-      if (weapon) weapon.wrist(i, q, hand);
+      weapon.wrist(i, q, hand);
       const sh = at('upperarm' + k, 'chest', cur.chest, chestP), outward = V(front ? 1 : -1, 0, 0).applyQuaternion(cur.chest);
       const elbow = joint(sh, hand, len.upper, len.fore, outward.multiplyScalar(lerp(.6, 1, q.tuck)).add(V(0, lerp(-.7, .55, q.tuck), 0)).addScaledVector(facing(P.chest), -.35));
       put('upperarm' + k, aim(seg('upperarm' + k, 'forearm' + k), elbow.clone().sub(sh), cur.chest));
       put('forearm' + k, aim(seg('forearm' + k, 'hand' + k), hand.clone().sub(elbow), cur['upperarm' + k]));
-      const n = weapon ? weapon.two ? 1 - i : i === 1 ? 0 : -1 : -1, both = weapon && i === 0 && !weapon.two;       // n: which weapon is in this hand
+      const n = weapon.two ? 1 - i : i === 1 ? 0 : -1, both = i === 0 && !weapon.two;       // n: which weapon is in this hand
       if (n < 0 && !(both && up > .3)) { put('hand' + k, cur['forearm' + k].clone()); return; }
       const dir = weapon.aim(Math.max(n, 0), q, hand, V(0, 0, 0)), held = aim(thumb, dir, cur['forearm' + k]), bend = held.angleTo(cur['forearm' + k]);
       put('hand' + k, cur['forearm' + k].clone().slerp(held, Math.min(1, 1.25 / Math.max(bend, .01))));                    // a wrist only bends so far
       if (n >= 0) weapon.put(n, hand.clone().add(palm[i].clone().applyQuaternion(cur['hand' + k])), dir, q);
     });
 
-    weapon?.trail(q);
+    weapon.trail(q);
     if (who.flow) {                            // a scarf or long hair: hangs when slow, streams when fast
       const f = who.flow, wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, f === 'pony' ? -.18 : -.04, wind), lerp(-.32, -1, wind)); if (crash) aimed.set(.3, .2, -1);
       for (let i = 1; i <= 3; i++) {

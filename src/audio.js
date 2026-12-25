@@ -34,11 +34,11 @@ export function makeAudio() {
       src.stop(t + 2);
     },
     swing(who) {                               // a weapon through the air: [from Hz, to Hz, seconds, loudness]
-      if (!ctx) return; const [a, b, secs, loud] = { spark: [350, 1500, .22, .9], kage: [1800, 5200, .14, .7], volt: [220, 800, .30, 1.2], bones: [500, 2600, .30, .9], ren: [1200, 4600, .18, .9] }[who] ?? [500, 1800, .2, .7];
+      if (!ctx) return; const [a, b, secs, loud] = { riko: [300, 1300, .20, 1], spark: [350, 1500, .22, .9], kage: [1800, 5200, .14, .7], volt: [220, 800, .30, 1.2], bones: [500, 2600, .30, .9], ren: [1200, 4600, .18, .9] }[who] ?? [500, 1800, .2, .7];
       const { f, g, src } = chain('bandpass', a, 1.6), t = ctx.currentTime; f.frequency.setValueAtTime(a, t); f.frequency.exponentialRampToValueAtTime(b, t + secs); g.gain.setValueAtTime(.01, t); g.gain.linearRampToValueAtTime(loud, t + secs * .45); g.gain.exponentialRampToValueAtTime(.001, t + secs * 1.3); src.stop(t + secs * 1.4);
     },
     clash(who) {                               // and when it lands: a few ringing notes, [Hz ...], wave, seconds, loudness
-      if (!ctx) return; const S = { spark: [[310, 620, 905], 'triangle', .13, .35], kage: [[2350, 3710, 5230], 'sine', .28, .12], volt: [[95, 190, 1430], 'sawtooth', .24, .22], bones: [[1450, 2290, 3890], 'sine', .45, .12], ren: [[1880, 3010, 4620], 'sine', .50, .13] }[who]; if (!S) return;
+      if (!ctx) return; const S = { riko: [[430, 1080, 1890], 'triangle', .085, .5], spark: [[310, 620, 905], 'triangle', .13, .35], kage: [[2350, 3710, 5230], 'sine', .28, .12], volt: [[95, 190, 1430], 'sawtooth', .24, .22], bones: [[1450, 2290, 3890], 'sine', .45, .12], ren: [[1880, 3010, 4620], 'sine', .50, .13] }[who]; if (!S) return;
       const [notes, wave, secs, loud] = S, t = ctx.currentTime;
       notes.forEach((hz, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), long = secs / (1 + i * .5); o.type = wave; o.frequency.setValueAtTime(hz, t); if (who === 'volt') o.frequency.exponentialRampToValueAtTime(hz * .5, t + long); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.001, t + long); o.connect(g).connect(master); o.start(t); o.stop(t + long + .02); });
     },

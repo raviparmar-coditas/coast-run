@@ -195,7 +195,7 @@ function onEvent(e) {
   if (e.type === 'boost') { shake = Math.max(shake, .4); audio.whoosh(); }
   if (e.type === 'can') { audio.ping(); if (!loud) say('Boost picked up', 1.1); }
   if (e.type === 'empty' && !loud) say('No boost left', 1.2, `${CAST[q.who ?? 'riko'].move.button}, slide, pass cars close or grab a blue canister`);
-  if (e.type === 'miss') { knowsKick = true; if (q.who === 'riko') audio.whoosh(); }
+  if (e.type === 'miss') { knowsKick = true; }
   if (e.type === 'kicked') { shake = Math.max(shake, .7); audio.smack(); audio.clash(e.who); audio.thump(); say(`${e.name} ${CAST[e.who ?? 'riko'].move.got}`, 1.2); loud = .8; }
   if (e.type === 'pass' && !loud) say(`Passed ${e.name}`, 1.3, pot(e.pts));
   if (e.type === 'passed' && !loud) say(`${e.name} got past`, 1.2);
@@ -305,7 +305,7 @@ function place(o, s, d, turn) {                // stand something on the road at
 // What a rider's boost and bruises look like, and the sound of a weapon as it comes round.
 function show(b, r, x, dt) {
   effects.rider(b, r, x, dt, clock);
-  if (r.kick > .05 && !(b.out > .05) && b.who !== 'riko' && Math.abs(r.s - q.s) < 16) audio.swing(b.who);
+  if (r.kick > .05 && !(b.out > .05) && Math.abs(r.s - q.s) < 16) audio.swing(b.who);
   if (r.jolt > .7 && !(b.hurt > .7)) effects.hit(b, r.foe?.who ?? 'riko', r.v, r.joltSide);
   b.out = r.kick; b.hurt = r.jolt;
 }

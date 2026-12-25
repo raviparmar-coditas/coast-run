@@ -60,9 +60,9 @@ export function makeEffects(scene, lite = false) {
     }
     for (const k of ['position', 'tint', 'look']) geo.attributes[k].needsUpdate = true;
   }
-  // by: who hit them, v: how fast both are going. Small sparks fly off where it landed and keep up with the riders; the hammer also crackles.
+  // by: who hit them, v: how fast both are going. Small sparks fly off where it landed and keep up with the riders; the bat's are pink, the hammer also crackles.
   const hit = (b, by, v = 0, side = 1) => {
-    ahead(b); const p = bone(b, 'chest', V()); p.x += dir.z * side * .16; p.z -= dir.x * side * .16; const [hot, cool] = by === 'volt' ? HUE.volt : by === 'riko' ? [[1.1, 1, .9], [.5, .45, .4]] : [[3, 2.3, 1.2], [2.2, .7, .1]];
+    ahead(b); const p = bone(b, 'chest', V()); p.x += dir.z * side * .16; p.z -= dir.x * side * .16; const [hot, cool] = by === 'volt' ? HUE.volt : by === 'riko' ? [[3, 2.2, 2.7], [2.4, .4, 1.1]] : [[3, 2.3, 1.2], [2.2, .7, .1]];
     for (let i = 0; i < (lite ? 7 : 14); i++) dot(p, vel.set(rnd(1), rnd(.8) + .3, rnd(1)).normalize().multiplyScalar(1 + Math.random() * 3.2).addScaledVector(dir, v), { span: .16 + Math.random() * .22, from: hot, to: cool, s0: .055, s1: .015, drag: .4, rise: -7 });
     if (by === 'volt') for (const n of ['head', 'handL', 'handR']) zap(p, bone(b, n, V()), .014, .06 + Math.random() * .05);
   };

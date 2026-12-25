@@ -40,9 +40,9 @@ test('reach is a little more generous than solo', () => assert.equal(side(20, { 
 test('a fall soon after your kick is your knockdown; a late one is not', () => {
   for (const [wait, n] of [[1, 1], [3, 0]]) { const g = side(); g.strike('ann', 'bob', 1, 20, 20); const news = g.state('bob', at({ crashed: 1.9 }), 20 + wait, 20 + wait); assert.equal(of(news, 'down').length, n); assert.equal(g.humans[0].downs, n); assert.equal(g.humans[1].crashes, 1); }
 });
-test('three kicks floor a computer rival, credited to you', () => {
+test('four hits floor a computer rival, credited to you', () => {
   const g = make(); g.step(10.1); const r = g.rivals[0], seen = [];
-  for (let k = 0, now = 11; k < 3; k++, now += .9) { g.step(now); g.state('ann', at({ s: r.s, d: r.d - 1.2, v: r.v }), now, now); const hit = g.strike('ann', r.id, 1, now, now); assert.equal(hit.length, 1, `kick ${k}`); assert.equal(r.enemy.id, 'ann'); seen.push(...g.step(now + .05)); }
+  for (let k = 0, now = 11; k < 4; k++, now += 1.3) { g.step(now); g.state('ann', at({ s: r.s, d: r.d - 1.2, v: r.v }), now, now); const hit = g.strike('ann', r.id, 1, now, now); assert.equal(hit.length, 1, `hit ${k}`); assert.equal(r.enemy.id, 'ann'); seen.push(...g.step(now + .05)); }
   assert.deepEqual(of(seen, 'down'), [{ t: 'down', by: 'ann', id: r.id }]);
 });
 test('one canister, one owner', () => { const g = side(20, { s: 290, d: -1.9 }); g.state('ann', at({ s: 290, d: -1.9 }), 20.05, 20.05); assert.deepEqual(g.grab('ann', 0), [{ t: 'can', i: 0, by: 'ann' }]); assert.deepEqual(g.grab('bob', 0), []); assert.deepEqual(g.grab('bob', 4), [], 'too far away'); assert.deepEqual(g.grab('bob', 99), []); });
