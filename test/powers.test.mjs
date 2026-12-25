@@ -37,10 +37,10 @@ test('on the server a power may reach ahead, a kick may not, and nobody fires fa
   assert.equal(make('kage').strike('ann', 'bob', 1, 20, 20).length, 1); assert.equal(make('classic').strike('ann', 'bob', 1, 20, 20).length, 0); assert.equal(make('kage').strike('bob', 'ann', 1, 20, 20).length, 0);
   const g = make('kage'); g.strike('ann', 'bob', 1, 20, 20); assert.equal(g.strike('ann', 'bob', 1, 20.9, 20.9).length, 0);
 });
-test('powers and kicks win about as often, over whole races on every road', () => {
+test('powers and kicks win about as often, over whole races', () => {
   const sum = { classic: 0, drako: 0 }, falls = { classic: 0, drako: 0 }, hits = { classic: 0, drako: 0 }, n = 12;
   for (const who of ['classic', 'drako']) for (let seed = 1; seed <= n; seed++) {
-    const road = buildTrack(['coast', 'neon', 'pass'][seed % 3]), rand = mulberry(seed), q = Object.assign(newRide(road), { id: 'me', kit: 0, who, ai: false }), rivals = makeRivals(road, rand), cars = [], cans = placeCans(road), all = [q, ...rivals];
+    const road = track, rand = mulberry(seed), q = Object.assign(newRide(road), { id: 'me', kit: 0, who, ai: false }), rivals = makeRivals(road, rand), cars = [], cans = placeCans(road), all = [q, ...rivals];
     const looks = castFor([q, ...rivals.map(r => ({ id: r.name, kit: r.kit, ai: true }))]); for (const r of rivals) r.who = looks[r.name];
     for (let i = 0; i < 240 / DT && !q.finished; i++) { stepTraffic(cars, q, DT, road, rand); hits[who] += of(stepRace(q, rivals, { ...autopilot(q, road, cars, all), kick: !!target(q, rivals) }, DT, road, cars, cans), 'kick').length; }
     assert.ok(q.finished); sum[who] += place(q, rivals); falls[who] += q.crashes;

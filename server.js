@@ -7,6 +7,7 @@ import { stat } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { buildTrack } from './src/track.js';
 import { wifi } from './server/wifi.js';
 import { makeRooms, LIMIT } from './server/rooms.js';
 
@@ -42,7 +43,7 @@ const web = createServer(async (req, res) => {
 });
 
 // Shared races. Friends reach /ws from the page they opened.
-const seconds = () => performance.now() / 1000, rooms = makeRooms({ now: seconds, release });
+const seconds = () => performance.now() / 1000, rooms = makeRooms({ track: buildTrack(), now: seconds, release });
 const sockets = new WebSocketServer({ server: web, path: '/ws', maxPayload: LIMIT.bytes * 2, perMessageDeflate: false });
 sockets.on('connection', (ws, req) => {
   const local = /^(localhost|127\.|\[::1\])/.test(req.headers.host ?? '');
