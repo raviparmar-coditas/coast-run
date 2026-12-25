@@ -117,7 +117,7 @@ export function stepFight(q, rivals, input, dt) {
   }
   for (const r of rivals) if (swing(r, moveOf(r).tell, dt)) {
     if (!inWay(r, [q])) { r.v *= F.whiff; continue; }
-    if (strike(r, q)) events.push({ ...knock(q, 'kick')[0], name: r.name }); else events.push({ type: 'kicked', name: r.name });
+    if (strike(r, q)) events.push({ ...knock(q, 'kick')[0], name: r.name, who: r.who }); else events.push({ type: 'kicked', name: r.name, who: r.who });
   }
 
   for (const r of rivals) if (r.crashes > r.falls) {    // rail, car or boot: if you caused it, you get it

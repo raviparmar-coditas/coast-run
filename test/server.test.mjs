@@ -28,7 +28,7 @@ test('code of another release is not found, and nobody may remember that', async
 test('nothing outside the game is served', async () => {
   const v = (await entry()).split('/')[0];
   for (const p of ['package.json', 'server.js', `${v}/../server.js`, `${v}/%2e%2e/server.js`, `${v}/..%2fserver.js`, 'src/..%2fserver.js']) assert.equal((await fetch(url(p))).status, 404, p);
-  assert.equal((await fetch(url('health'))).status, 200); assert.equal((await fetch(url('assets/rider.glb'))).status, 200);
+  assert.equal((await fetch(url('health'))).status, 200); assert.equal((await fetch(url('assets/cast.glb'))).status, 200);
 });
 
 test('friends can meet over a real connection, and the host alone learns the WiFi link', async () => {

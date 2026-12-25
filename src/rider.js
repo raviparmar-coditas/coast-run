@@ -38,6 +38,10 @@ const POSES = {
   brake: { p: [.05, .90, -.10], t: [-.05, 1, -.02], hip: -.8, chest: -.5, L: [.46, 1.08, .20], R: [-.44, 1.06, -.10] },
   kickR: { p: [.13, .86, .02], t: [.42, 1, .06], hip: -.75, chest: -.55, L: [.62, 1.12, .22], R: [-.22, 1.12, .30] },   // weight goes over the other foot
   kickL: { p: [-.11, .86, -.06], t: [-.42, 1, .06], hip: -.30, chest: -.15, L: [.22, 1.12, .32], R: [-.62, 1.12, .08] },
+  castAhead: { p: [.03, .78, -.04], t: [-.06, 1, .42], hip: -.55, chest: -.12, L: [.13, 1.24, .70], R: [-.11, 1.22, .68] },   // both palms at whoever is ahead
+  castL: { p: [-.04, .80, -.04], t: [-.16, 1, .10], hip: -.30, chest: .75, L: [.74, 1.26, .16], R: [.62, 1.20, .02] },          // ...or at your side
+  castR: { p: [.08, .80, -.04], t: [.16, 1, .10], hip: -1.45, chest: -1.55, L: [-.60, 1.22, .20], R: [-.74, 1.26, .04] },
+  roar: { p: [.03, .74, -.10], t: [-.05, .74, .80], hip: -.60, chest: -.10, L: [.46, .86, -.14], R: [-.44, .86, -.18] },
 };
 const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? mix(a[k], b[k], t) : lerp(a[k], b[k], t)]));
 
@@ -86,7 +90,8 @@ export function makeRider(castSource, boardSource, look = {}) {
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
     const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
-    P = blend(P, kicker ? POSES.kickR : POSES.kickL, up);
+    const byFoot = look.who === undefined || look.who === 'classic';                                             // the others use their hands, or their mouth
+    P = blend(P, byFoot ? kicker ? POSES.kickR : POSES.kickL : look.who === 'drako' ? POSES.roar : blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, 1)), byFoot ? up : up * (.55 + .45 * out));
     const buzz = Math.sin(s.bob) * .004 + Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
 
@@ -115,7 +120,7 @@ export function makeRider(castSource, boardSource, look = {}) {
         const c = t * 5.2, w = q.push; foot.lerp(V(-.24, .02 + Math.max(0, Math.sin(c)) * .16, -.10 + Math.cos(c) * .42), w); footYaw = lerp(footYaw, -.1, w); lift = Math.max(0, -Math.cos(c)) * .5 * w;
       }
       if (!front && q.brake > .02) { foot.lerp(V(-.26, .015, .02), q.brake); footYaw = lerp(footYaw, -.05, q.brake); }
-      if (i === kicker && up > .01) {          // knee up beside you, then straight out at them
+      if (byFoot && i === kicker && up > .01) {          // knee up beside you, then straight out at them
         const w = q.kickSide, knee = V(-w * .30, .46, .02), hit = V(-w * 1.0, .80, .10 + clamp(q.kickAim ?? 0, -.6, .6));
         foot.lerp(knee.lerp(hit, out), up); footYaw = lerp(footYaw, -w * 1.2, up); lift = lerp(lift, -.9 * out, up);
       }
@@ -143,7 +148,7 @@ export function makeRider(castSource, boardSource, look = {}) {
     if (has('drako_wings')) {                  // folded back, half open to brake or slide, wide on a boost
       const open = crash ? .9 : q.nitro > 0 ? 1 : Math.max(q.brake * .7, q.slide * .55, .06 + q.push * .1); s.wing = damp(s.wing, open, open > s.wing ? 10 : 5, dt);
       const beat = Math.sin(t * (q.nitro > 0 ? 13 : 2.1)) * (q.nitro > 0 ? .20 : .03), f = 1 - s.wing;
-      for (const [k, w] of [['L', 1], ['R', -1]]) { const a = cur.chest.clone().multiply(turn(0, w * (1.12 * f + .10), w * (beat - .18 * f))); put('wing' + k, a); put('tip' + k, a.clone().multiply(turn(0, w * .30 * f, w * (beat * .6 - 1.75 * f)))); }
+      for (const [k, w] of [['L', 1], ['R', -1]]) { const a = cur.chest.clone().multiply(turn(0, w * (1.12 * f + .10), w * (beat - .18 * f - 1.75 * q.tuck * f))); put('wing' + k, a); put('tip' + k, a.clone().multiply(turn(0, w * .30 * f, w * (beat * .6 - (1.75 - 1.1 * q.tuck) * f)))); }
     }
     if (has('kage_scarf')) {                   // hangs when slow, streams when fast
       const wind = clamp(q.v / 13, 0, 1), aimed = V(0, lerp(-1, .02, wind), lerp(-.22, -1, wind)); if (crash) aimed.set(.3, .2, -1);

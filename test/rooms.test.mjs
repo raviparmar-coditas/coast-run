@@ -44,3 +44,12 @@ test('a flood or a huge message ends the connection', () => { const w = world(),
 test('garbage is ignored', () => { const w = world(), [a, b] = w.party(2); a.say({ t: 'start' }); w.wait(5, beat(w, a, b)); for (const g of ['{', 'null', '3', '[]', '{"t":"constructor"}', '{"t":"__proto__"}', { t: 'st', q: 'x', at: 'y' }, { t: 'strike' }, { t: 'grab', i: '__proto__' }, { t: 'grab', i: -1 }, { t: 'fin', time: {} }]) a.say(g); w.wait(.2, beat(w, a, b)); assert.ok(!a.dropped); assert.ok(a.last('snap')); });
 test('no more than fifty rooms', () => { const w = world(); for (let i = 0; i < LIMIT.rooms; i++) w.party(1); const x = w.person(); x.say({ t: 'create' }); assert.match(x.last('err').m, /in use/); });
 test('an old page is told to reload', () => { const w = world('src-new'), a = w.person(); a.say({ t: 'create', v: 'src-old' }); assert.equal(a.last('err').why, 'reload'); a.say({ t: 'create', v: 'src-new' }); assert.ok(a.last('seat')); });
+
+test('everyone picks a rider, the host picks the road, nonsense falls back', () => {
+  const w = world(), a = w.person(), b = w.person(); a.say({ t: 'create', name: 'Ann', who: 'drako', road: 'neon' }); b.say({ t: 'join', code: a.last('seat').code, name: 'Bob', who: '__proto__' });
+  assert.equal(b.last('room').road, 'neon'); assert.deepEqual(b.last('room').players.map(p => p.who), ['drako', 'classic']);
+  b.say({ t: 'who', who: 'volt' }); assert.deepEqual(a.last('room').players.map(p => p.who), ['drako', 'volt']); b.say({ t: 'who', who: { x: 1 } }); assert.equal(a.last('room').players[1].who, 'classic');
+  b.say({ t: 'road', road: 'pass' }); assert.equal(a.last('room').road, 'neon'); a.say({ t: 'road', road: 'pass' }); assert.equal(b.last('room').road, 'pass');
+  a.say({ t: 'start' }); const g = b.last('grid'); assert.equal(g.road, 'pass'); assert.equal(g.riders.length, 6); assert.ok(g.riders.every(r => typeof r.who === 'string'));
+  a.say({ t: 'road', road: 'coast' }); w.wait(6, beat(w, a, b)); assert.equal(b.last('room').road, 'coast'); assert.ok(b.last('snap'));
+});

@@ -8,9 +8,10 @@ import { pack, unpack, ahead } from './wire.js';
 const SEND = .05, BLEND = 20, JUMP = 8, RETRY = 1, GIVE_UP = 12;
 const SMOOTH = ['psi', 'lean', 'steer', 'tuck', 'slide', 'push', 'brake', 'load', 'kick', 'kickAim', 'jolt'], PLAIN = ['v', 'slideDir', 'crashed', 'kickSide', 'joltSide', 'balance', 'shove', 'nitro', 'mercy'];
 
+// track: the road, or a function that gives the road with a certain name.
 // on(kind, message): 'seat', 'room', 'err', 'grid', 'over', 'shut', 'lost', 'back'. now: seconds, any starting point.
-export function makeNet({ url, track, on, now = () => performance.now() / 1000, open = u => new WebSocket(u), release = '' }) {
-  let sock = null, up = false, want = null, seat = null, lostAt = 0, retryAt = 0, pingAt = 0, sentAt = 0, pings = [], inbox = [], race = null;
+export function makeNet({ url, track: roads, on, now = () => performance.now() / 1000, open = u => new WebSocket(u), release = '' }) {
+  let track = typeof roads === 'function' ? roads('coast') : roads, sock = null, up = false, want = null, seat = null, lostAt = 0, retryAt = 0, pingAt = 0, sentAt = 0, pings = [], inbox = [], race = null;
   const net = { room: null, views: [], cars: [], cans: [], get race() { return race; }, get seat() { return seat; }, get up() { return up; } };
   const send = m => { if (up) sock.send(JSON.stringify(m)); };
   const ping = () => { pingAt = now(); send({ t: 'ping', c: pingAt }); };
@@ -35,7 +36,7 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
 
   function hear(m) {
     if (m.t === 'pong') { const trip = now() - m.c; pings.push({ trip, off: m.s + trip / 2 - now() }); if (pings.length > 10) pings.shift(); if (pings.length < 6) ping(); return; }
-    if (m.t === 'seat') { seat = { code: m.code, id: m.id, token: m.token }; want = { t: 'join', code: m.code, token: m.token, name: want?.name }; if (lostAt) { lostAt = 0; on('back', m); } on('seat', m); return; }
+    if (m.t === 'seat') { seat = { code: m.code, id: m.id, token: m.token }; want = { t: 'join', code: m.code, token: m.token, name: want?.name, who: want?.who }; if (lostAt) { lostAt = 0; on('back', m); } on('seat', m); return; }
     if (m.t === 'room') { net.room = m; on('room', m); return; }
     if (m.t === 'err') { if (!seat || m.why === 'code') { const had = !!seat; reset(); on(had ? 'shut' : 'err', m); } else on('err', m); return; }
     if (m.t === 'shut') { reset(); on('shut', m); return; }
@@ -47,15 +48,16 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
     inbox.push(m);
   }
   function grid(m) {
+    if (typeof roads === 'function') track = roads(m.road);
     const same = race && race.goAt === m.goAt, me = m.riders.find(r => r.id === seat.id);
     net.cars.splice(0, net.cars.length, ...m.cars.map(c => ({ ...c, from: c.s, at: m.at })));
     if (!same) {
       net.cans = placeCans(track); inbox = []; race = { goAt: m.goAt, me, sim: m.goAt };
-      net.views = m.riders.filter(r => r !== me && !r.left).map(r => Object.assign(newRide(track), { id: r.id, name: r.name, kit: r.kit, ai: r.ai, s: r.s, d: r.d, ahead: r.s > me.s, beaten: false, es: 0, ed: 0, at: m.goAt, finished: r.finished, time: r.time }));
+      net.views = m.riders.filter(r => r !== me && !r.left).map(r => Object.assign(newRide(track), { id: r.id, name: r.name, kit: r.kit, who: r.who, ai: r.ai, s: r.s, d: r.d, ahead: r.s > me.s, beaten: false, es: 0, ed: 0, at: m.goAt, finished: r.finished, time: r.time }));
       for (const v of net.views) v.raw = { ...v };
     }
     for (const i of m.taken) net.cans[i].taken = true;
-    if (!same) on('grid', { goAt: m.goAt, me, you: m.you && unpack(m.you) });
+    if (!same) on('grid', { goAt: m.goAt, road: m.road, me, you: m.you && unpack(m.you) });
   }
   function snap(m) {
     if (!race) return;
@@ -69,8 +71,9 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
     }
   }
 
-  net.create = name => { reset(); want = { t: 'create', name }; connect(); };
-  net.join = (code, name, token) => { reset(); want = { t: 'join', code, name, token }; connect(); };
+  net.create = (name, who, road) => { reset(); want = { t: 'create', name, who, road }; connect(); };
+  net.join = (code, name, token, who) => { reset(); want = { t: 'join', code, name, token, who }; connect(); };
+  net.pick = (what, id) => { if (want && what === 'who') want.who = id; send({ t: what, [what]: id }); };   // your rider ('who'), or as host the 'road'
   net.leave = () => { send({ t: 'leave' }); reset(); };
   net.start = () => send({ t: 'start' });
   net.finish = q => send({ t: 'fin', time: q.time });
@@ -110,7 +113,7 @@ export function makeNet({ url, track, on, now = () => performance.now() / 1000, 
     for (const m of inbox.splice(0)) {
       if (m.t === 'hit' && m.b === me) {
         const a = view(m.a); if (!a || q.crashed || q.finished || q.mercy) continue;
-        a.kickSide = m.side; events.push(strike(a, q) ? { ...knock(q, 'kick')[0], name: a.name } : { type: 'kicked', name: a.name });
+        a.kickSide = m.side; events.push(strike(a, q) ? { ...knock(q, 'kick')[0], name: a.name, who: a.who } : { type: 'kicked', name: a.name, who: a.who });
       } else if (m.t === 'hit' && m.a === me) {
         const b = view(m.b); if (!b || q.finished) continue;
         q.foe = b; trick(q, F.hit); const e = { type: 'kick', name: b.name, pts: F.hit }; earn(q, e); events.push(e);
