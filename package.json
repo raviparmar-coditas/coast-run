@@ -4,8 +4,13 @@
   "private": true,
   "description": "Downhill longboard race in the browser (Three.js)",
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
   }
 }

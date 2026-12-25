@@ -39,7 +39,7 @@ Each device measures the server's clock with several small pings on joining and 
 
 ### Showing other riders
 
-Riders side by side at 45 mph cover 2 metres in a tenth of a second. Shown late, each player would see the other 2 metres behind, and nobody could kick anybody. So other riders are drawn where they should be **now**: the last known position moved on by speed and direction, for at most 0.25 s. Corrections are blended in over about 0.15 s; a jump of more than 8 m is made at once.
+Riders side by side at 45 mph cover 2 metres in a tenth of a second. Shown late, each player would see the other 2 metres behind, and nobody could kick anybody. So other riders are drawn where they should be **now**: the last known position moved on by speed and direction, for at most 0.4 s. Corrections are blended in over about 0.15 s; a jump of more than 8 m is made at once.
 
 Cars move at a constant speed, so a car is sent once, with its starting place and time. Every device works out the same position from the clock. You hit cars on your own device.
 
@@ -113,6 +113,6 @@ The server works out its WiFi address for the link and QR code. When it is reach
 
 - **Rules** (`node --test`): each row of the tables above; kick checks at the edge of reach; two people touching one canister at once; host leaving; a cheat message with bad numbers.
 - **Whole races:** six simulated players and mixed human/computer races on many seeds. Everyone finishes and all devices agree on places.
-- **Bad networks:** the same races with 150 ms delay varying by 50 ms, and with 3-second dropouts. Two riders side by side must see each other within 0.5 m of the truth, 95% of the time.
+- **Bad networks:** the same races with 150 ms delay varying by 50 ms, and with 3-second dropouts. Two riders side by side must see each other within 0.5 m of the truth, 95% of the time. The half second after a shove or a fall is left out: nobody can guess those before hearing of them.
 - **Real browsers:** three Chromes in one room, one the size of a phone, checked from pictures.
 - **Solo:** all 53 existing tests.

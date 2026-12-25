@@ -155,11 +155,12 @@ export function knock(q, into) {
 }
 
 // Cars drive themselves. Oncoming traffic keeps to the left lane, slow cars to ours.
-export function stepTraffic(cars, q, dt, track, rand) {
+// q leads the race; last is the rider furthest back (solo: also you).
+export function stepTraffic(cars, q, dt, track, rand, last = q) {
   for (const c of cars) c.s += c.v * dt;
-  for (let i = cars.length - 1; i >= 0; i--) if (cars[i].s < q.s - 40 || cars[i].s > q.s + 420) cars.splice(i, 1);
-  const last = cars.reduce((m, c) => Math.max(m, c.s), q.s);
-  if (cars.length < 4 && last < q.s + 230 && q.s + 330 < track.length) {
+  for (let i = cars.length - 1; i >= 0; i--) if (cars[i].s < last.s - 40 || cars[i].s > q.s + 420) cars.splice(i, 1);
+  const far = cars.reduce((m, c) => Math.max(m, c.s), q.s), here = cars.filter(c => c.s >= q.s - 40).length;
+  if (here < 4 && far < q.s + 230 && q.s + 330 < track.length) {
     const oncoming = rand() < .93;
     cars.push({
       id: Math.floor(rand() * 1e9), s: q.s + 260 + rand() * 70, d: oncoming ? -1.85 : 1.85,

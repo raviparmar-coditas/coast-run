@@ -1,0 +1,59 @@
+// Whole shared races between simulated devices, over a simulated network with delay, unevenness and dropouts.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildTrack, mulberry } from '../src/track.js';
+import { newRide, autopilot } from '../src/physics.js';
+import { stepOwn, place } from '../src/race.js';
+import { target } from '../src/fight.js';
+import { makeNet } from '../src/net.js';
+import { makeRooms } from '../server/rooms.js';
+
+const track = buildTrack(), DT = 1 / 120;
+function play({ people = 2, seed = 1, delay = .003, jitter = .002, drop = null, kicks = true, max = 260 }) {
+  let t = 1000, order = 0; const rand = mulberry(seed), queue = [], rooms = makeRooms({ track, now: () => t, pick: n => Math.floor(rand() * n) });
+  const after = (at, f) => queue.push([at, order++, f]);
+  const link = () => {                                 // TCP: late, but never out of order
+    const ends = {}, line = f => { let last = 0; return m => { last = Math.max(last, t + delay + (rand() * 2 - 1) * jitter); after(last, () => f(m)); }; };
+    let live = true; const conn = { send: line(m => live && ends.onmessage?.({ data: JSON.stringify(m) })), drop: () => cut() };
+    const up = line(m => live && rooms.message(conn, m)), cut = () => { if (!live) return; live = false; rooms.close(conn); ends.onclose?.(); };
+    Object.assign(ends, { send: up, close: cut, cut }); after(t + delay, () => { if (device.offline?.()) return cut(); rooms.open(conn); ends.onopen?.(); }); const device = { offline: null }; ends.device = device; return ends;
+  };
+  const devices = Array.from({ length: people }, (_, i) => {
+    const D = { i, q: null, log: [], board: null, skew: i * 37.7, sock: null, off: false, err: [] };
+    D.net = makeNet({ url: 'x', track, now: () => t + D.skew, open: () => { D.sock = link(); D.sock.device.offline = () => D.off; return D.sock; }, on: (k, m) => {
+      D.log.push(k); if (k === 'grid') { D.q = Object.assign(newRide(track), { s: m.me.s, d: m.me.d, id: m.me.id, line: 1 + i % 3 }); D.go = m.goAt; } if (k === 'over') D.board = m.board;
+    } }); return D;
+  });
+  const close = [], shown = [], step = () => {
+    t += 1 / 60; queue.sort((a, b) => a[0] - b[0] || a[1] - b[1]); while (queue.length && queue[0][0] <= t) queue.shift()[2]();
+    rooms.tick();
+    for (const D of devices) {
+      const q = D.q; D.net.frame(q, 1 / 60); if (!q) continue;
+      for (const e of D.net.news(q)) D.log.push(e.type);
+      for (let k = D.net.steps(q, DT); k > 0; k--) for (const e of stepOwn(q, D.net.views, { ...autopilot(q, track, D.net.cars, [q, ...D.net.views]), kick: kicks && !!target(q, D.net.views), boost: q.tank >= 1 && Math.abs(track.curvature(q.s + 30)) < .01 }, DT, track, D.net.cars, D.net.cans)) {
+        if (e.type === 'strike' || e.type === 'grab') D.net.claim(e); if (e.type === 'finish') D.net.finish(q); D.log.push(e.type);
+      }
+    }
+    for (const A of devices) for (const B of devices) if (A !== B && A.q && B.q && !A.off && !B.off && !A.q.finished && !B.q.finished && Math.abs(A.q.s - B.q.s) < 8 && !B.q.crashed && Math.abs(B.q.shove) < .3 && B.q.v > 8 && A.net.time() > A.go + 1) {   // a shove or a fall is news: nobody can guess it before they hear
+      const v = A.net.views.find(x => x.id === B.q.id); if (v && !v.away) close.push(Math.hypot(v.s - B.q.s, v.d - B.q.d)); }
+  };
+  const until = (f, secs, what) => { for (const end = t + secs; !f();) { assert.ok(t < end, `gave up waiting for ${what}`); step(); } };
+  devices[0].net.create('P0'); until(() => devices[0].net.seat, 5, 'a seat');
+  for (const D of devices.slice(1)) D.net.join(devices[0].net.seat.code, 'P' + D.i);
+  until(() => devices[0].net.room?.players.length === people, 5, 'everyone'); until(() => devices.every(D => D.net.time() && D.log.includes('seat')), 5, 'clocks'); devices[0].net.start(); until(() => devices.every(D => D.q), 5, 'the grid');
+  const go = t; until(() => { if (drop) { const D = devices[drop.who], on = t - go > drop.at && t - go < drop.at + drop.secs; if (on && !D.off) { D.off = true; D.sock?.cut(); } if (!on && D.off) D.off = false; } return devices.every(D => D.board || D.off); }, max, 'the finish');
+  close.sort((a, b) => a - b); return { devices, rooms, near: close.length / 60, p95: close[Math.floor(close.length * .95)] ?? 0, secs: t - go };
+}
+const count = (R, k) => R.devices.map(D => D.log.filter(x => x === k).length);
+function check(name, R) {
+  const [a] = R.devices; for (const D of R.devices) if (D.board) assert.deepEqual(D.board, a.board, 'everyone sees the same results');
+  assert.equal(a.board.length, 6); for (const D of R.devices) assert.ok(Math.abs(a.board.find(r => r.id === D.q.id).time - D.q.time) < 1.01, 'your time is your time');
+  console.log(`  ${name}: ${R.secs.toFixed(0)} s, side by side ${R.near.toFixed(0)} s, 95% within ${R.p95.toFixed(2)} m, landed ${count(R, 'kick')}, taken ${count(R, 'kicked')}, downs ${count(R, 'down')}, floored ${R.devices.map(D => D.q.crashes)}, cans ${count(R, 'can')}`);
+}
+
+test('two people on a good WiFi', () => { const R = play({}); check('WiFi, 2', R); assert.ok(R.p95 < .25); });
+test('six people, all kicking', () => { const R = play({ people: 6, seed: 2 }); check('WiFi, 6', R); assert.ok(R.p95 < .3); assert.ok(count(R, 'kick').reduce((a, b) => a + b) > 5); });
+test('slow and uneven: 150 ms there and back, give or take 50', () => { for (const seed of [3, 4]) { const R = play({ people: 3, seed, delay: .075, jitter: .025 }); check('slow, 3', R); assert.ok(R.p95 < .5, `seed ${seed}: ${R.p95.toFixed(2)} m`); } });
+test('three seconds without network: back in the same race', () => { const R = play({ people: 3, seed: 5, drop: { who: 1, at: 30, secs: 3 } }); check('dropout', R); assert.ok(R.devices[1].log.includes('back')); assert.ok(!R.devices[0].log.includes('left')); });
+test('gone for good: the others race on', () => { const R = play({ people: 3, seed: 6, drop: { who: 2, at: 25, secs: 999 } }); const a = R.devices[0]; assert.ok(a.board.at(-1).left); assert.ok(a.log.includes('left')); assert.ok(R.devices[2].log.filter(k => k === 'lost').length >= 1); });
+test('one canister never goes to two people', () => { const R = play({ people: 6, seed: 7, kicks: false }); check('cans, 6', R); assert.ok(count(R, 'can').reduce((a, b) => a + b) <= 6); assert.ok(count(R, 'can').reduce((a, b) => a + b) > 0); });
