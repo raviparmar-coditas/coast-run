@@ -442,5 +442,5 @@ def build_rocks():
     export('rocks', objs)
 
 
-if __name__ == '__main__':                   # build_cast.py and build_scenery.py borrow the tools above
+if __name__ == '__main__':                   # build_scenery.py borrows the tools above
     {'board': build_board, 'wagon': build_wagon, 'oaks': build_oaks, 'rocks': build_rocks}[what]()

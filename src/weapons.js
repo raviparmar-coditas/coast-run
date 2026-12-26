@@ -75,7 +75,7 @@ export function arm(kind, parent, colour, hue) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('color', new THREE.BufferAttribute(tint, 3).setUsage(THREE.DynamicDrawUsage)); geo.setIndex(idx);
   const arc = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); arc.frustumCulled = false; arc.visible = false; arc.name = 'arc'; arc.renderOrder = 3; parent.add(arc);
 
-  const s = { p: 0, up: 0, hit: false, since: 9 }, h = V(), a = V(), b = V(), e = V(), off = V(), m4 = new THREE.Matrix4(), x = V(), turn = V(0, 1, 0), path = use.chop ? ABOVE : ROUND;
+  const past = [], s = { p: 0, up: 0, hit: false, since: 9 }, h = V(), a = V(), b = V(), e = V(), off = V(), m4 = new THREE.Matrix4(), x = V(), turn = V(0, 1, 0), path = use.chop ? ABOVE : ROUND;
   // where the hand is and where the weapon points at moment p of a swing to side w, turned by yaw towards someone further ahead
   const handAt = (p, w, yaw, out) => { along(path.hand, p, out); out.x *= -w; return out; };
   const aimAt = (p, w, yaw, out) => { along(path.aim, p, out).normalize(); out.x *= -w; return out.applyAxisAngle(turn, w * yaw * (p < 1 ? p : 1)); };
@@ -112,6 +112,17 @@ export function arm(kind, parent, colour, hue) {
       const o = items[i]; x.crossVectors(dir, e); if (x.lengthSq() < 1e-4) x.set(1, 0, 0); x.normalize(); e.crossVectors(x, dir);
       o.quaternion.setFromRotationMatrix(m4.makeBasis(x, dir, e)); o.position.copy(grip); if (use.slide) o.position.addScaledVector(dir, use.slide * (1 - s.up));
       if (!two || i === (q.kickSide > 0 ? 0 : 1)) off.copy(o.position).sub(handAt(s.p, q.kickSide > 0 ? 1 : -1, 0, h));   // the arc starts from where the weapon really is
+    },
+    edge(v, k) { e.normalize().lerp(b.copy(v).normalize(), k); },
+    // light behind a weapon that is swung freely: remembers where it has been
+    ribbon(lit, dt) {
+      const o = items[0]; past.unshift({ p: o.position.clone(), d: V(0, 1, 0).applyQuaternion(o.quaternion), age: 0, lit }); for (const x of past) x.age += dt; while (past.length > C || past.at(-1).age > .16) past.pop();
+      arc.visible = past.length > 2 && past.some(x => x.lit > .02); if (!arc.visible) return;
+      for (let i = 0; i < C; i++) {
+        const x = past[Math.min(i, past.length - 1)], f = x.lit * Math.max(0, 1 - x.age / .16) ** 1.5;
+        for (let k = 0; k < 2; k++) { const at = i * 2 + k, far = k ? use.long * .99 : use.slide ? use.long * .12 : use.long * .5; pos.set([x.p.x + x.d.x * far, x.p.y + x.d.y * far, x.p.z + x.d.z * far], at * 3); tint.set(hue.map(c => c * f * (k ? .55 : use.slide ? .35 : .04)), at * 3); }
+      }
+      geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
     },
     trail(q) {
       const lit = s.hit ? clamp(1.35 - s.since * 5.2, 0, 1) : 0; arc.visible = lit > .01 && s.p > .05; if (!arc.visible) return;

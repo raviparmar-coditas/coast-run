@@ -55,19 +55,19 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: hits, balance and grudges (tuning numbers in `F` and `WEAPON`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
 - `src/tuna.js` and `assets/land/`: Tuna Canyon Road in California, a road that really exists: its line, heights, air photo and scanned ground. `tools/bake_road.py` makes them. `src/land.js` cuts the road into the real hills and places the plants; `src/canyon.js` draws them.
-- `src/cast.js`: the six riders as data (parts, colours, move, boost). `src/rider.js`: builds one and poses it from the ride state (`POSES`). `src/cloth.js`: folds, weave, hair and metal painted on by the graphics card. `src/weapons.js`: the weapons' shapes, how they are held and swung. `src/effects.js`: boosts and the sparks of a hit. `src/picker.js`: the rider and road tiles.
+- `src/cast.js`: the six riders as data (colour, move, weapon, boost). `src/rider.js`: poses one from the ride state (`POSES`). `src/anime.js`: how they are lit. `src/show.js`: everyone's opening on the first screen, as key poses. `src/weapons.js`: the weapons' shapes, how they are held and swung. `src/effects.js`: boosts and the sparks of a hit. `src/picker.js`: the rider and road tiles.
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
   `blender -b --factory-startup --python blender/build_assets.py -- board assets` (or wagon, oaks, rocks)
-- `blender/build_cast.py -- cast assets`: the riders, all on one skeleton in `assets/cast.glb`; `blender/details.py` adds their laces, straps and faces. `blender/build_scenery.py -- pines assets`: the pines.
-- `tools/bake_rider.py ren <file.vrm> assets`: turns a character made in VRoid Studio into a rider with a file of their own (`assets/ren.glb`): our bones, closed fists, repainted clothes, one picture. `src/anime.js` is how they are lit. It refuses files whose own licence is not CC0.
+- `blender/build_scenery.py -- pines assets`: the pines.
+- `tools/bake_rider.py <folder of .vrm files> assets [rider…]`: makes the riders (`assets/<rider>.glb`) from characters made in VRoid Studio: our bones, closed fists, other clothes and hair, one picture each. `tools/rider_paint.py` paints that picture, `tools/vrm.py` reads the files and refuses any whose own licence is not CC0. Needs numpy, pillow and meshoptimizer.
 
 ## Checks
 
 - `node --test test/game.test.mjs`: road, props and physics rules
 - `node --test test/fight.test.mjs`: fighting rules, and full races with fighting
 - `node --test test/weapons.test.mjs`: weapon rules, and whole races with them on both roads
-- `node --test test/cast.test.mjs test/courses.test.mjs`: riders and roads
+- `node --test test/cast.test.mjs test/show.test.mjs test/courses.test.mjs`: riders, their openings, and roads
 - `node --test test/server.test.mjs`: what the lab's server hands out
 - `node --test test/boost.test.mjs`: booster rules, and how much it helps over ten races
 - `node --test test/solo.test.mjs`: solo races play out exactly as recorded
@@ -77,4 +77,4 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot
 
-Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are generated here, except Ren's body, hair and face (from "HairSample_Male", a VRoid Studio sample marked CC0 in the file, via github.com/madjin/vrm-samples) and what Tuna Canyon uses: the road line is © OpenStreetMap contributors (ODbL, so `src/tuna.js` is too), heights and air photos are from the USGS (public domain) with AWS Terrain Tiles filling gaps, and the scanned asphalt, rock and soil are from Poly Haven (CC0). The title screen credits them.
+Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are generated here, except the riders' bodies, hair and faces (from the VRoid Studio samples HairSample_Male, HairSample_Female, Sakurada_Fumiriya, Sendagaya_Shino and Vita, each marked CC0 in the file, via github.com/madjin/vrm-samples) and what Tuna Canyon uses: the road line is © OpenStreetMap contributors (ODbL, so `src/tuna.js` is too), heights and air photos are from the USGS (public domain) with AWS Terrain Tiles filling gaps, and the scanned asphalt, rock and soil are from Poly Haven (CC0). The title screen credits them.

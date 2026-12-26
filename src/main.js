@@ -21,6 +21,7 @@ import { makeEffects, flameFor } from './effects.js';
 import { timer } from './timer.js';
 import { makePicker } from './picker.js';
 import { makeRider } from './rider.js';
+import { beats, showAt } from './show.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
 
@@ -35,7 +36,7 @@ let ratio = Math.min(devicePixelRatio, 1.5);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .1, 6000);
 const load = n => new GLTFLoader().loadAsync(`assets/${n}.glb`).then(g => g.scene);
-const names = ['cast', 'ren', 'board', 'wagon', 'oaks', 'rocks'];
+const names = [...Object.keys(CAST), 'board', 'wagon', 'oaks', 'rocks'];
 const models = Object.fromEntries((await Promise.all(names.map(load))).map((m, i) => [names[i], m]));
 
 performance.mark('models');
@@ -313,10 +314,17 @@ function show(b, r, x, dt) {
   b.out = r.kick; b.hurt = r.jolt;
 }
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
-let snap = true, camYaw = 0, fov = 62; const G = {};
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;                   // asked for less movement: everyone just stands in their pose
+let staged = null, since = 0, snap = true, camYaw = 0, fov = 62; const G = {};
 function draw(dt) {
+  const idle = mode === 'title' || mode === 'room'; let act = null;
+  if (idle) {                                  // the opening of whoever you picked
+    if (staged !== rider) { staged = rider; since = 0; }
+    const from = since; since += dt; q.show = since; q.still = CALM; act = showAt(q.who, since, CALM);
+    if (!CALM) for (const b of beats(q.who, from, since)) { if (b === 'slam') { shake = .55; effects.slam(rider); audio.thump(); } else if (b === 'puff') effects.puff(rider); else if (b === 'swing') audio.swing(q.who); }
+  } else { staged = null; delete q.show; }
   place(rider.root, q.s, q.d, -q.psi); rider.update(q, dt, clock);
-  const idle = mode === 'title' || mode === 'room'; for (const b of Object.values(bodies)) if (b !== rider) b.root.visible = false;
+  for (const b of Object.values(bodies)) if (b !== rider) b.root.visible = false;
   rivals.forEach((r, i) => {                   // only pose the ones you could see. Someone who lost their connection flickers
     const b = bodies[r.kit], gap = r.s - q.s; b.root.visible = !idle && gap > -14 && gap < 240 && !(r.away && clock * 5 % 1 < .5);
     if (!b.root.visible) return;
@@ -340,20 +348,20 @@ function draw(dt) {
     const m = canMeshes[i], gap = c.s - q.s; m.visible = !c.taken && gap > -8 && gap < 260; if (!m.visible) return;
     place(m, c.s, c.d); const spin = m.children[0]; spin.rotation.y = clock * 2.4; spin.position.y = .62 + Math.sin(clock * 3 + i) * .07;
   });
-  show(rider, q, clamp(q.nitro * 5, 0, 1) * clamp((B.secs - q.nitro) * 8, 0, 1), dt);
+  show(rider, q, act ? CALM ? 0 : act.glow : clamp(q.nitro * 5, 0, 1) * clamp((B.secs - q.nitro) * 8, 0, 1), dt);
 
   // chase camera: low and close in a tuck, swings wide in a slide
   const fast = clamp(q.v / 24, 0, 1), h = track.heading(q.s) - q.psi * .55, title = idle;
   camYaw = snap ? h : damp(camYaw, h, 6, dt);
-  const tall = innerWidth < innerHeight, back = idle ? tall ? 4.6 : 4.1 : lerp(3.5, 3.0, fast) + q.slide * .35 + (tall ? .9 : 0), high = lerp(1.80, 1.62, q.tuck) - q.slide * .22, orbit = title ? Math.PI - .82 + Math.sin(clock * .35) * .34 : -q.slide * q.slideDir * .16;
+  const tall = innerWidth < innerHeight, back = idle ? (tall ? 6.1 : 4.1) - (CALM ? 0 : .35 * Math.exp(-((since - 1.6) ** 2) / .9)) : lerp(3.5, 3.0, fast) + q.slide * .35 + (tall ? .9 : 0), high = lerp(1.80, 1.62, q.tuck) - q.slide * .22, orbit = title ? Math.PI - .82 + Math.sin((CALM ? 0 : since) * .35) * .30 : -q.slide * q.slideDir * .16;
   const r = rider.root.position; want.set(r.x - Math.sin(camYaw + orbit) * back, 0, r.z - Math.cos(camYaw + orbit) * back);
   want.y = r.y + high + (title ? -.35 - track.grade(q.s) * back : track.grade(q.s) * back);
-  wantLook.set(r.x + Math.sin(camYaw) * (title ? 0 : 5), r.y + (title ? .85 : .92 - track.grade(q.s) * 5), r.z + Math.cos(camYaw) * (title ? 0 : 5));
+  wantLook.set(r.x + Math.sin(camYaw) * (title ? 0 : 5), r.y + (title ? .85 + (act?.hop ?? 0) * .5 : .92 - track.grade(q.s) * 5), r.z + Math.cos(camYaw) * (title ? 0 : 5));
   const k = snap ? 1 : 1 - Math.exp(-14 * dt); camPos.lerp(want, 1); look.lerp(wantLook, k); if (snap) look.copy(wantLook); snap = false;
   shake = Math.max(0, shake - dt * 2.2);
   const j = shake * .10 + fast * fast * .006; camera.position.copy(camPos).add(want.set((Math.random() - .5) * j, (Math.random() - .5) * j, (Math.random() - .5) * j)); camera.lookAt(look);
   camera.rotateZ(q.lean * .055);
-  const aside = idle ? 1 : 0; if (aside !== shift) { shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : -innerWidth * .24, tall ? innerHeight * .23 : 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the menu takes one side, you the other
+  const aside = idle ? 1 : 0; if (aside !== shift) { shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : -innerWidth * .24, tall ? innerHeight * .26 : 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the menu takes one side, you the other
   fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0), 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
   smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r); audio.update(q, mode !== 'ride');
@@ -418,6 +426,7 @@ requestAnimationFrame(frame);
 // For checking the game from outside: jump ahead without waiting for real time.
 Object.defineProperties(game, Object.getOwnPropertyDescriptors({
   get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get net() { return net; }, get shared() { return shared; }, get mode() { return mode; }, get rider() { return rider; }, get cars() { return cars; }, get rec() { return rec; }, get cans() { return cans; }, get track() { return track; }, get who() { return who; }, effects, pick, setRoad: goTo, renderer, scene, camera, get ratio() { return ratio; },
+  showTo(at) { while (since < at) { clock += 1 / 60; draw(1 / 60); } return since; },
   advance(secs) { for (let t = 0; t < secs; t += 1 / 60) { clock += 1 / 60; if (mode !== 'paused') { tick(DT); tick(DT); } if (secs - t < 1.2) rider.update(q, 1 / 60, clock); } snap = true; draw(1 / 60); return { s: q.s | 0, mph: q.v * MPH | 0, slide: q.slide, crashes: q.crashes }; },
 }));
 window.game = game;

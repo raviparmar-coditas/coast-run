@@ -1,17 +1,16 @@
 // Who you can ride as. Pure data, shared with the server, which checks names against it. All designs are our own.
 //
-// parts: pieces of assets/cast.glb. own: the colour of their accents (material 'kit') when you ride solo; in a shared
-// race that is the player's colour. boost: which effect they get (effects.js). flow: what streams behind them (rider.js). accent: what 'kit' is made of (cloth.js).
-// model: this rider has a file of their own, assets/<model>.glb (tools/bake_rider.py), and does not use their parts.
-// Everyone rides the same. move: the words for their attack. weapon: what they fight with (weapons.js), all of one and the same
-// strength (WEAPON in fight.js). arc: the colour a swing leaves in the air.
+// Each has a body of their own in assets/<id>.glb (tools/bake_rider.py), and everyone rides the same.
+// own: the colour of their clothes when you ride solo; in a shared race that is the player's colour. boost: which effect they get (effects.js).
+// move: the words for their attack. weapon: what they fight with (weapons.js), all of one and the same strength (WEAPON in fight.js).
+// arc: the colour a swing leaves in the air. Their opening on the first screen is in show.js.
 export const CAST = {
-  riko: { name: 'Riko', about: 'Slugger with a baseball bat. Leaves a trail of stars', move: { button: 'Swing', verb: 'swing your bat', did: 'Whacked', got: 'hit you with a bat' }, own: '#ff3d7f', weapon: 'bat', arc: [2.4, .5, 1.3], boost: 'stars', flow: 'pony', parts: ['riko_skin', 'riko_hair', 'riko_band', 'riko_top', 'riko_tights', 'riko_shorts', 'riko_bits', 'shoes', 'shoe_bits'], colours: { shoe: 0xe4e2ea, sole: 0xff3d7f } },
-  spark: { name: 'Spark', about: 'Staff fighter. Hair turns gold on boost', move: { button: 'Strike', verb: 'swing your staff', did: 'Struck', got: 'hit you with a staff' }, own: '#f0b429', weapon: 'staff', arc: [.35, .8, 2.6], boost: 'aura', parts: ['spark_skin', 'spark_hair', 'spark_top', 'spark_bolt', 'spark_bands', 'spark_pants', 'spark_boots', 'spark_bits'] },
-  kage: { name: 'Kage', about: 'Ninja with twin blades. Leaves a trail of smoke', move: { button: 'Slice', verb: 'swing your blades', did: 'Sliced', got: 'got you with twin blades' }, own: '#d11f35', weapon: 'blade', arc: [1.5, .25, 1.9], boost: 'smoke', flow: 'scarf', parts: ['kage_skin', 'kage_hood', 'kage_hair', 'kage_face', 'kage_top', 'kage_legs', 'kage_bits', 'kage_scarf', 'kage_kit', 'shoes', 'shoe_bits'], colours: { shoe: 0x0b0d16, sole: 0x15161c } },
-  volt: { name: 'Volt', about: 'Android with a shock hammer. Runs on lightning', move: { button: 'Smash', verb: 'swing your hammer', did: 'Smashed', got: 'hit you with a hammer' }, own: '#ff7a14', weapon: 'hammer', arc: [.2, 1.5, 2.4], accent: 'metal', boost: 'sparks', parts: ['volt_face', 'volt_hair', 'volt_body', 'volt_bits'] },
-  bones: { name: 'Bones', about: 'Reaper with a scythe. Burns with green fire', move: { button: 'Reap', verb: 'swing your scythe', did: 'Reaped', got: 'caught you with a scythe' }, own: '#7a3fd0', weapon: 'scythe', arc: [.2, 2.2, .7], boost: 'ghost', parts: ['bones_face', 'bones_hair', 'bones_hoodie', 'bones_print', 'bones_shorts', 'bones_legs', 'bones_hands', 'bones_bits', 'shoes', 'shoe_bits'], colours: { sole: 0xe8e4d8 } },
-  ren: { name: 'Ren', about: 'Swordmaster. Rides the wind', move: { button: 'Slash', verb: 'swing your katana', did: 'Slashed', got: 'slashed you with a katana' }, own: '#1fb5a3', weapon: 'katana', arc: [.5, 2.0, 1.9], boost: 'wind', flow: 'pony', model: 'ren', parts: ['ren_skin', 'ren_hair', 'ren_robe', 'ren_coat', 'ren_pants', 'ren_wraps', 'ren_bits', 'shoes', 'shoe_bits'], colours: { shoe: 0x14151b, sole: 0xd8d6cf } },
+  riko: { name: 'Riko', about: 'Slugger with a baseball bat. Leaves a trail of stars', move: { button: 'Swing', verb: 'swing your bat', did: 'Whacked', got: 'hit you with a bat' }, own: '#ff3d7f', weapon: 'bat', arc: [2.4, .5, 1.3], boost: 'stars' },
+  spark: { name: 'Spark', about: 'Staff fighter. Hair turns gold on boost', move: { button: 'Strike', verb: 'swing your staff', did: 'Struck', got: 'hit you with a staff' }, own: '#f0b429', weapon: 'staff', arc: [.35, .8, 2.6], boost: 'aura' },
+  kage: { name: 'Kage', about: 'Ninja with twin blades. Leaves a trail of smoke', move: { button: 'Slice', verb: 'swing your blades', did: 'Sliced', got: 'got you with twin blades' }, own: '#d11f35', weapon: 'blade', arc: [1.5, .25, 1.9], boost: 'smoke' },
+  volt: { name: 'Volt', about: 'Android with a shock hammer. Runs on lightning', move: { button: 'Smash', verb: 'swing your hammer', did: 'Smashed', got: 'hit you with a hammer' }, own: '#ff7a14', weapon: 'hammer', arc: [.2, 1.5, 2.4], boost: 'sparks' },
+  bones: { name: 'Bones', about: 'Reaper with a scythe. Burns with green fire', move: { button: 'Reap', verb: 'swing your scythe', did: 'Reaped', got: 'caught you with a scythe' }, own: '#7a3fd0', weapon: 'scythe', arc: [.2, 2.2, .7], boost: 'ghost' },
+  ren: { name: 'Ren', about: 'Swordmaster. Rides the wind', move: { button: 'Slash', verb: 'swing your katana', did: 'Slashed', got: 'slashed you with a katana' }, own: '#1fb5a3', weapon: 'katana', arc: [.5, 2.0, 1.9], boost: 'wind' },
 };
 export const riderId = id => typeof id === 'string' && Object.hasOwn(CAST, id) ? id : 'riko';
 

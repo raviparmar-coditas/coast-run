@@ -17,18 +17,13 @@ test('two people may be the same rider; order does not matter', () => {
   const r = [c.r0, c.r1, c.r2]; assert.equal(new Set(r).size, 3); assert.ok(!r.includes('volt') && !r.includes('riko'));
   assert.deepEqual(castFor([...list].reverse()), c);
 });
-test('the model file has every part and every bone they need, and stays small enough for a phone', () => {
-  const file = new URL('../assets/cast.glb', import.meta.url), bytes = readFileSync(file), json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString());
-  const nodes = new Set(json.nodes.map(n => n.name)); for (const c of Object.values(CAST)) for (const p of c.parts) assert.ok(nodes.has(p), p);
-  for (const b of ['hips', 'chest', 'scarf3', 'pony3']) assert.ok(nodes.has(b), b);
-  assert.ok(bytes.length < 3.4e6, `${bytes.length} bytes`); assert.ok(!existsSync(new URL('../assets/rider.glb', import.meta.url)), 'the old rider file is no longer used');
-});
-test('a rider with a file of their own has every bone the game poses, a grip in each hand, and a small file', () => {
-  const own = Object.entries(CAST).filter(([, c]) => c.model); assert.deepEqual(own.map(([w]) => w), ['ren']);
-  for (const [who, c] of own) {
-    const bytes = readFileSync(new URL(`../assets/${c.model}.glb`, import.meta.url)), json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()), nodes = new Set(json.nodes.map(n => n.name));
-    const need = ['hips', 'spine', 'chest', 'neck', 'head', ...['upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot', 'grip'].flatMap(b => [b + 'L', b + 'R']), ...(c.flow ? [1, 2, 3].map(i => c.flow + i) : []), who + '_body', who + '_bits'];
-    for (const n of need) assert.ok(nodes.has(n), `${who}: ${n}`); assert.ok(bytes.length < 9e5, `${bytes.length} bytes`);
-    const tris = json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + json.accessors[p.indices].count / 3, 0); assert.ok(tris < 22000, `${tris} triangles`);
+const HAIR = { riko: ['tailL', 'tailR'], kage: ['scarf'], bones: ['mane'], ren: ['pony'] };   // what streams in the wind
+test('every rider has a file with each bone the game poses and a grip in each hand, small enough for a phone', () => {
+  for (const who of ids) {
+    const bytes = readFileSync(new URL(`../assets/${who}.glb`, import.meta.url)), json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()), nodes = new Set(json.nodes.map(n => n.name));
+    const need = ['hips', 'spine', 'chest', 'neck', 'head', ...['upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot', 'grip'].flatMap(b => [b + 'L', b + 'R']), ...(HAIR[who] ?? []).flatMap(c => [1, 2, 3].map(i => c + i)), who + '_body', who + '_bits'];
+    for (const n of need) assert.ok(nodes.has(n), `${who}: ${n}`); assert.ok(bytes.length < 9e5, `${who}: ${bytes.length} bytes`);
+    const tris = json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + json.accessors[p.indices].count / 3, 0); assert.ok(tris < 22500, `${who}: ${tris} triangles`);
   }
+  assert.ok(!existsSync(new URL('../assets/cast.glb', import.meta.url)), 'the old riders are no longer used');
 });

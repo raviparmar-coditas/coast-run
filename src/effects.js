@@ -35,10 +35,9 @@ export function makeEffects(scene, lite = false) {
   // ---------------------------------------------------------------- a hit lands
 
   // ---------------------------------------------------------------- every frame, for every rider you can see. x: 0..1, how hard they boost
-  const gold = new THREE.Color(1, .66, .06), blue = new THREE.Color();
   function rider(b, q, x, dt, clock) {
-    b.flame.set(x); const kind = CAST[b.who].boost, [hot, cool] = HUE[b.who];
-    if (b.who === 'spark') { const h = b.paint.hair; b.blue ??= h.color.clone(); b.gold = THREE.MathUtils.damp(b.gold ?? 0, x > .1 ? 1 : 0, x > .1 ? 14 : 4, dt); h.color.copy(b.blue).lerp(gold, b.gold); h.emissive.copy(gold); h.emissiveIntensity = b.gold * (.9 + .35 * Math.sin(clock * 31)); }
+    b.flame.set(q.show === undefined ? x : 0); const kind = CAST[b.who].boost, [hot, cool] = HUE[b.who];
+    if (b.who === 'spark') { b.gold = THREE.MathUtils.damp(b.gold ?? 0, x > .1 ? 1 : 0, x > .1 ? 14 : 4, dt); b.paint.anime.userData.gold.value = b.gold * (.88 + .12 * Math.sin(clock * 31)); }
     if (b.root.visible && x > .05) {
       ahead(b); const go = q.v;
       if (kind === 'aura') for (let n = owe(b, 'a', 85, dt); n > 0; n--) { const a = Math.random() * 6.3; bone(b, 'hips').add(V(Math.cos(a) * .42, -.75 + Math.random() * 1.1, Math.sin(a) * .42)); dot(at, vel.copy(dir).multiplyScalar(go * .93).add(V(0, 2.6 + Math.random() * 1.6, 0)), { span: .34, from: [1.5, 1.0, .18], to: [1.1, .35, .02], s0: .34, s1: .08, a: .42, drag: .2 }); }
@@ -66,5 +65,12 @@ export function makeEffects(scene, lite = false) {
     for (let i = 0; i < (lite ? 7 : 14); i++) dot(p, vel.set(rnd(1), rnd(.8) + .3, rnd(1)).normalize().multiplyScalar(1 + Math.random() * 3.2).addScaledVector(dir, v), { span: .16 + Math.random() * .22, from: hot, to: cool, s0: .055, s1: .015, drag: .4, rise: -7 });
     if (by === 'volt') for (const n of ['head', 'handL', 'handR']) zap(p, bone(b, n, V()), .014, .06 + Math.random() * .05);
   };
-  return { rider, update, hit, tall: h => { cloud.material.uniforms.tall.value = h / 2; } };
+  // a weapon meets the road: sparks all round, and dust
+  const slam = b => {
+    const p = b.root.localToWorld(V(-.62, .10, .52)), [hot, cool] = HUE[b.who];
+    for (let i = 0; i < 42; i++) { const a = Math.random() * 6.3, f = 1.4 + Math.random() * 3; dot(p, vel.set(Math.cos(a) * f, .5 + Math.random() * 2.4, Math.sin(a) * f), { span: .3 + Math.random() * .3, from: hot, to: cool, s0: .07, s1: .015, drag: 1.4, rise: -6 }); }
+    if (b.who === 'volt') for (let i = 0; i < 5; i++) { const a = i * 1.26 + Math.random(); zap(p, p.clone().add(V(Math.cos(a) * .9, .05 + Math.random() * .5, Math.sin(a) * .9)), .022, .12 + Math.random() * .14); }
+  };
+  const puff = b => { const c = b.root.localToWorld(V(0, .6, 0)); for (let i = 0; i < 46; i++) { const a = Math.random() * 6.3; dot(at.copy(c).add(V(rnd(.3), rnd(.5), rnd(.3))), vel.set(Math.cos(a) * 1.5, rnd(.9) + .3, Math.sin(a) * 1.5), { span: .7 + Math.random() * .5, from: [.20, .06, .34], to: [.04, .03, .08], s0: .4, s1: 1.25, a: .5, add: .12, drag: 2.6 }); } };
+  return { rider, update, hit, slam, puff, tall: h => { cloud.material.uniforms.tall.value = h / 2; } };
 }
