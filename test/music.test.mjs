@@ -25,6 +25,9 @@ test('the roads have racing music: fast, and carried by the bass', () => {
     assert.ok(bars >= 28, `${id}: bass in ${bars} of 32 bars`); assert.ok(kicks / 32 >= 1.7, `${id}: ${kicks} kicks`); assert.ok(notes / bars >= 3 && loudest >= 5, `${id}: ${notes / bars} bass notes a bar`);
   }
 });
+test('the beat never stops: bass and kick in every bar of every song', () => {
+  for (const [id, s] of Object.entries(SONGS)) for (let bar = 0; bar < 32; bar++) { const all = Array.from({ length: 16 }, (_, i) => notesAt(s, bar * 16 + i, .3)).flat(), hard = names => all.filter(x => names.includes(x[0])).reduce((a, x) => a + x[3], 0); assert.ok(hard(BASS) >= 1.5, `${id}, bar ${bar + 1}: no bass`); assert.ok(hard(['kick']) >= 1.2, `${id}, bar ${bar + 1}: no kick`); }
+});
 test('the finish sounds like winning: bass and brass from the first beat, and a tune that rises to its end', () => {
   const s = SONGS.finish, first = notesAt(s, 0, .6).map(x => x[0]); for (const name of ['brass', 'kick', 'crash']) assert.ok(first.includes(name), name); assert.ok(first.some(n => BASS.includes(n)));
   assert.notDeepEqual(s.lead, SONGS.title.lead); assert.notDeepEqual(s.chords, SONGS.title.chords); let bars = 0, tune = 0;

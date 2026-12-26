@@ -1,7 +1,7 @@
 // The music, written as notes and played live: no recordings. A theme for the first screen, a race track for each road, all of them
 // carried by the bass, and one song for the finish. It follows the ride: more drums and a wider open bass when it gets exciting, muffled when you fall or pause.
 //
-// A song is eight bars of chords that go round, in four passes that differ (form): calm has no tune, break lets go and builds up again, drop is all bass (an anthem keeps its tune there). cheer: a fanfare in place of the first bar's tune.
+// A song is eight bars of chords that go round, in four passes that differ (form): calm has no tune, break rests the snare and builds up again (bass and kick never stop: in a race that sounds like a fault), drop is all bass (an anthem keeps its tune there). cheer: a fanfare in place of the first bar's tune.
 // Notes are MIDI numbers (60 is middle C), time inside a bar is counted in sixteenths. chords: [bass note, [the chord]]. lead: per bar [when, note, how long].
 // drums, stab: X hard, x normal, o soft. arp: which note of the chord on each sixteenth. bass, and riff in the drop: [when, how long, octaves up].
 // The bass plays the last two sixteenths of a bar on the next bar's note already: that is what pushes it forward.
@@ -56,10 +56,10 @@ export const PASS = 128;                               // sixteenths in one pass
 export function notesAt(song, k, exciting = .5) {
   const out = [], bar = Math.floor(k / 16) % 8, at = k % 16, part = song.form[Math.floor(k / PASS) % 4], first = k < 16, [low, chord] = song.chords[bar], alive = 1 - (k * 7919 % 13) / 80;   // nobody plays every note equally hard
   if (first && song.cheer) for (const [when, n] of song.cheer) if (when === at) out.push(['brass', n, 4, 1], ['bell', n, 4, .6]);
-  const drop = part === 'drop', build = part === 'break' && bar > 3;
+  const drop = part === 'drop';
   if (at === 0) for (const n of drop ? chord.slice(1, 3) : chord) out.push(['pad', n, 16, part === 'break' ? 1 : .8]);
   const a = song.arp[at]; if (a !== '.' && !(first && song.cheer)) out.push([song.pluck, chord[+a] + (part === 'break' ? 12 : 0), 2, (part === 'break' ? .8 : .55) * alive]);
-  if (part !== 'break' || build) for (const [when, long, up] of drop ? song.riff : song.bass) if (when === at) out.push([song.bassist, (at > 13 ? song.chords[(bar + 1) % 8][0] : low) + up * 12, long, (drop ? 1 : build ? .7 : .88) * alive]);
+  for (const [when, long, up] of drop ? song.riff : song.bass) if (when === at) out.push([song.bassist, (at > 13 ? song.chords[(bar + 1) % 8][0] : low) + up * 12, long, (drop ? 1 : .88) * alive]);
   if (drop && HIT[song.stab[at]]) for (const n of chord.slice(1)) out.push(['stab', n, 2, HIT[song.stab[at]]]);
   if (at === 0 && bar === 0 && (drop || part === 'lead')) out.push(['crash', 0, 16, drop ? 1 : .6]);
   if (part === 'break' && bar === 6 && at === 0) out.push(['rise', 0, 32, 1]);                // the breath before the drop
@@ -67,7 +67,7 @@ export function notesAt(song, k, exciting = .5) {
   if (part === 'break' && at % 8 === 0) out.push(['flute', chord[at ? 2 : 3] + 12, 8, .6]);
   const quiet = part === 'break' && bar < 4, fill = bar === 7 && at >= 12;
   for (const [name, line] of Object.entries(song.drums)) {
-    const hit = HIT[line[at]]; if (!hit || (quiet && name !== 'hat') || (fill && name !== 'kick')) continue;
+    const hit = HIT[line[at]]; if (!hit || (quiet && name !== 'hat' && name !== 'kick') || (fill && name !== 'kick')) continue;
     if ((name === 'shaker' || (name === 'hat' && line[at] === 'o')) && exciting < .3) continue;      // the small sounds come in when things happen
     out.push([name, 0, 1, hit * alive]);
   }
@@ -156,8 +156,8 @@ export function makeMusic(ctx, out, { lite = false } = {}) {
     mood(e, o = 1) { exciting = e; if (Math.abs(o - open) > .02) { open = o; for (const f of [tone, floor]) f.frequency.setTargetAtTime(420 * (16000 / 420) ** o, ctx.currentTime, .12); } if (player) { player.band.drums.gain.setTargetAtTime(.95 + .45 * e, ctx.currentTime, .4); player.band.kick.gain.setTargetAtTime(.8 + .2 * e, ctx.currentTime, .4); } },
     level(v) { main.gain.setTargetAtTime(on ? v : 0, ctx.currentTime, .15); },
     turn(yes) { on = yes; if (!on) main.gain.setTargetAtTime(0, ctx.currentTime, .05); },
-    // Call often. Writes down everything that sounds before 'until'; after a hiccup it carries on where it was.
-    ahead(until = ctx.currentTime + .3) {
+    // Call often. Plans far enough ahead that a picture that takes long leaves no hole. Writes down everything that sounds before 'until'; after a hiccup it carries on where it was.
+    ahead(until = ctx.currentTime + .6) {
       if (!player || !on) return; const beat = 60 / player.song.bpm / 4; if (player.next < ctx.currentTime - .02) player.next = ctx.currentTime + .05;
       while (player.next < until) { const { k, song, band, next } = player, t = next + (k % 2 ? song.swing * beat : 0); for (const [name, n, long, v] of notesAt(song, k, exciting)) I[name](t, n, long * beat, v, band); player.k++; player.next += beat; }
     },
