@@ -18,6 +18,7 @@ import { COURSES, courseId } from './courses.js';
 import { loadCanyon, giveLand } from './canyon.js';
 import { CAST, castFor, riderId } from './cast.js';
 import { makeEffects, flameFor } from './effects.js';
+import { timer } from './timer.js';
 import { makePicker } from './picker.js';
 import { makeRider } from './rider.js';
 import { makeAudio } from './audio.js';
@@ -385,7 +386,7 @@ function drawMap() {                           // the next stretch of road, head
   mg.fillStyle = '#ffb547'; mg.beginPath(); mg.arc(60, 140, 4.5, 0, 7); mg.fill();
 }
 
-let last = performance.now(), frames = 0, span = 0, before = 0, settled = false;
+const time = timer(performance.now()); let frames = 0, span = 0, before = 0, settled = false;
 // Slow machine: draw fewer pixels, then drop the glow. If that does not make it faster, the
 // limit is elsewhere (a phone in low power mode is capped at 30), so put the quality back.
 function tune(real) {
@@ -399,7 +400,7 @@ function tune(real) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const real = Math.max(0, now - last) / 1000, dt = Math.min(.05, real);      // after a slow load the first frame can be dated before 'last' last = now; clock += dt;
+  const { real, dt } = time(now); clock += dt;
   net.frame(shared ? q : null, dt);
   if (shared) {
     rivals = net.views; for (const e of net.news(q)) onEvent(e);
