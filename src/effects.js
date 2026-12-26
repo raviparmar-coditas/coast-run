@@ -65,6 +65,21 @@ export function makeEffects(scene, lite = false) {
     for (let i = 0; i < (lite ? 7 : 14); i++) dot(p, vel.set(rnd(1), rnd(.8) + .3, rnd(1)).normalize().multiplyScalar(1 + Math.random() * 3.2).addScaledVector(dir, v), { span: .16 + Math.random() * .22, from: hot, to: cool, s0: .055, s1: .015, drag: .4, rise: -7 });
     if (by === 'volt') for (const n of ['head', 'handL', 'handR']) zap(p, bone(b, n, V()), .014, .06 + Math.random() * .05);
   };
+  // The moment to block: the weapon that is coming for you flashes.
+  const glint = p => { for (let i = 0; i < 3; i++) dot(p, vel.set(0, 0, 0), { span: .26 - i * .05, from: [2.6, 2.4, 1.8], to: [2, 1.2, .3], s0: .55 - i * .18, s1: .05, drag: 0 }); for (let i = 0; i < 8; i++) { const a = i * .785; dot(p, vel.set(Math.cos(a) * 3.2, Math.sin(a) * 3.2, 0), { span: .16, from: [3, 2.8, 2], to: [2, 1, .2], s0: .08, s1: .02, drag: 1 }); } };
+  // Two weapons meet: sparks between the riders, going along with them.
+  const clash = (a, b, v) => {
+    const p = bone(a, 'chest', V()).lerp(bone(b, 'chest', V()), .5); p.y += .15; ahead(a); const go = dir.clone().multiplyScalar(v);
+    dot(p, go, { span: .10, from: [1.5, 1.3, .9], to: [1, .6, .2], s0: .42, s1: .10, a: .8, drag: 0 });
+    for (let i = 0; i < (lite ? 16 : 34); i++) dot(p, vel.set(rnd(1), rnd(1) + .25, rnd(1)).normalize().multiplyScalar(2 + Math.random() * 4.5).add(go), { span: .2 + Math.random() * .3, from: [3.2, 2.8, 1.8], to: [2.2, .8, .1], s0: .06, s1: .012, drag: .5, rise: -8 });
+  };
+  // The third hit of a combo: sparks in the rider's own colour fly off whoever it hit.
+  const finish = (by, b, v) => {
+    const p = bone(b, 'chest', V()), [hot, cool] = HUE[by]; ahead(b); const go = dir.clone().multiplyScalar(v), over = V(dir.z, 0, -dir.x);
+    for (let i = 0, n = lite ? 22 : 44; i < n; i++) { const a = Math.random() * 6.283, f = 1.2 + Math.random() * 5; vel.copy(over).multiplyScalar(Math.cos(a) * f).add(go); vel.y += Math.sin(a) * f; dot(p, vel, { span: .30 + Math.random() * .12, from: hot.map(c => c * .6), to: cool.map(c => c * .7), s0: .04 + Math.random() * .06, s1: .012, drag: 1.6, rise: -5 }); }
+    if (by === 'volt') for (let i = 0; i < 6; i++) { const a = i * 1.05 + Math.random(); zap(p, p.clone().add(V(Math.cos(a) * 1.1, Math.random() * 1.2 - .4, Math.sin(a) * 1.1)), .014, .10 + Math.random() * .10); }
+    if (by === 'kage') for (let i = 0; i < 16; i++) dot(p, vel.set(rnd(1.6), rnd(1.2), rnd(1.6)).add(go), { span: .7, from: [.30, .07, .50], to: [.05, .03, .10], s0: .3, s1: 1.1, a: .55, add: .15, drag: 2.5 });
+  };
   // a weapon meets the road: sparks all round, and dust
   const slam = b => {
     const p = b.root.localToWorld(V(-.62, .10, .52)), [hot, cool] = HUE[b.who];
@@ -72,5 +87,5 @@ export function makeEffects(scene, lite = false) {
     if (b.who === 'volt') for (let i = 0; i < 5; i++) { const a = i * 1.26 + Math.random(); zap(p, p.clone().add(V(Math.cos(a) * .9, .05 + Math.random() * .5, Math.sin(a) * .9)), .022, .12 + Math.random() * .14); }
   };
   const puff = b => { const c = b.root.localToWorld(V(0, .6, 0)); for (let i = 0; i < 46; i++) { const a = Math.random() * 6.3; dot(at.copy(c).add(V(rnd(.3), rnd(.5), rnd(.3))), vel.set(Math.cos(a) * 1.5, rnd(.9) + .3, Math.sin(a) * 1.5), { span: .7 + Math.random() * .5, from: [.20, .06, .34], to: [.04, .03, .08], s0: .4, s1: 1.25, a: .5, add: .12, drag: 2.6 }); } };
-  return { rider, update, hit, slam, puff, tall: h => { cloud.material.uniforms.tall.value = h / 2; } };
+  return { rider, update, hit, glint, clash, finish, slam, puff, tall: h => { cloud.material.uniforms.tall.value = h / 2; } };
 }

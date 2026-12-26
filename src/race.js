@@ -16,7 +16,7 @@ export const DRAFT = { near: 1.2, far: 10, side: 1.0, fill: 1.3, boost: 1.7 };
 
 export function makeRivals(track, rand) {
   return FIELD.map((f, i) => Object.assign(newRide(track), {
-    name: NAMES[i], kit: i + 1, ...f, base: f.pace * (1 + (rand() - .5) * .08), s: track.start + 6 + i * 5, d: f.line, home: f.line, ahead: true, beaten: false,
+    name: NAMES[i], ai: true, kit: i + 1, ...f, base: f.pace * (1 + (rand() - .5) * .08), s: track.start + 6 + i * 5, d: f.line, home: f.line, ahead: true, beaten: false,
   }));
 }
 

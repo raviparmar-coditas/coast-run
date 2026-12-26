@@ -22,7 +22,9 @@ Pick one of six riders and one of three roads (Coast, Mountains, Tuna Canyon). E
 Tucking is fastest but turns worst, so stand up or slide for the marked bends. 
 
 - **Rivals:** five other skaters ride the same physics. Tuck in behind one to fill the slipstream bar, then pull out for a boost.
-- **Fighting:** a hit shoves a rival, slows them and costs them balance. Four quick hits, or one into the rail, put them down. Rivals you hit come after you and hit back; Theo and Remy may start it. Watch for the raised weapon and steer away. Missing costs speed, and you cannot swing mid-slide.
+- **Fighting:** a hit shoves a rival, slows them and costs them balance. Lose it all, or get shoved into the rail, and they go down. Rivals you hit come after you and hit back; Theo and Remy may start it. Missing costs speed, and you cannot swing mid-slide.
+- **Combos in a fight:** hits within about two seconds of each other follow quicker, and the third is your rider's finisher: it hurts most, shoves hardest and stops a swing that is on its way. Three dots above your balance count them. Missing or being hit starts you over.
+- **Blocking:** a rival's weapon flashes just before it lands. Swing then and you throw it back: no harm to you, they stagger for a moment, and your next hits hurt half as much again. Or simply steer away.
 - **Weapons:** Riko has a baseball bat, Spark a staff, Kage twin blades, Volt a shock hammer, Bones a scythe and Ren a katana. They differ in looks and sound only: all are equally strong.
 - **Booster:** the tank holds three boosts and starts with one. Blue canisters on the road give a whole one; knockdowns, close passes, slides and hits each fill part of one. A crash ends a boost, and rivals have none.
 - **Combos:** slides, close passes, overtakes, hits and knockdowns each add points to a pot and one to the multiplier (up to ×8). It pays out when you stop linking tricks for 4.5 seconds. A crash loses it.
@@ -52,7 +54,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 
 - `src/track.js`: the road, the land and where every prop goes. `src/courses.js`: the roads themselves (`COURSES`: segments, canisters). `src/scenery.js`: the mountain's pines and petals.
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
-- `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: hits, balance and grudges (tuning numbers in `F` and `WEAPON`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
+- `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: hits, balance and grudges (tuning numbers in `F`, `WEAPON`, `COMBO` and `BLOCK`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
 - `src/tuna.js` and `assets/land/`: Tuna Canyon Road in California, a road that really exists: its line, heights, air photo and scanned ground. `tools/bake_road.py` makes them. `src/land.js` cuts the road into the real hills and places the plants; `src/canyon.js` draws them.
 - `src/cast.js`: the six riders as data (colour, move, weapon, boost). `src/rider.js`: poses one from the ride state (`POSES`). `src/anime.js`: how they are lit. `src/show.js`: everyone's opening on the first screen, as key poses. `src/weapons.js`: the weapons' shapes, how they are held and swung. `src/effects.js`: boosts and the sparks of a hit. `src/picker.js`: the rider and road tiles.
@@ -66,6 +68,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 
 - `node --test test/game.test.mjs`: road, props and physics rules
 - `node --test test/fight.test.mjs`: fighting rules, and full races with fighting
+- `node --test test/combat.test.mjs`: blocks, combos and finishers, alone and with friends
 - `node --test test/weapons.test.mjs`: weapon rules, and whole races with them on both roads
 - `node --test test/cast.test.mjs test/show.test.mjs test/courses.test.mjs`: riders, their openings, and roads
 - `node --test test/server.test.mjs`: what the lab's server hands out

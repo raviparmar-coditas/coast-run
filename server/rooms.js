@@ -72,6 +72,7 @@ export function makeRooms({ track, now, release = '', pick = randomInt }) {
     road: (w, m) => { if (w.room && w.p === w.room.players[0] && w.room.road !== courseId(m.road)) { w.room.road = courseId(m.road); show(w.room); } },   // the race that is on keeps its own road
     st: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.state(w.p.id, m.q, m.at, now())); },
     strike: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.strike(w.p.id, m.id, m.side, m.at, now())); },
+    block: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.block(w.p.id, m.id, now())); },
     grab: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.grab(w.p.id, m.i)); },
     fin: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.finish(w.p.id, m.time, now())); },
   };

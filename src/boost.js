@@ -6,7 +6,7 @@ import { COURSES, courseId } from './courses.js';
 export const B = {
   max: 3, secs: 2,                                     // boosts the tank holds, and how long one lasts
   long: 1.2, wide: 1.0,                                // how close you must ride to a canister, along and across, metres
-  earn: { down: .5, near: .25, kick: .15, slide: .012, slideMax: .3 },   // parts of a boost. slide: per metre
+  earn: { down: .5, near: .25, block: .2, kick: .15, slide: .012, slideMax: .3 },   // parts of a boost. slide: per metre
 };
 
 // Where the canisters lie on each road is in courses.js.

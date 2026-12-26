@@ -29,7 +29,7 @@ test('nobody on the grid stands between a rider and their camera', () => {
   const g = make(6).grid('ann').riders; for (const a of g) for (const b of g) if (a !== b) assert.ok(Math.abs(a.d - b.d) > 1.6 || Math.abs(a.s - b.s) >= 5, 'too close');
 });
 test('nothing moves before go', () => { const g = make(); assert.deepEqual(g.step(9.9), []); assert.ok(g.rivals.every(r => r.time === 0)); g.state('ann', at({ s: 900 }), 9.9, 9.9); assert.ok(g.humans[0].s < 40); });
-test('a kick beside someone counts, and everyone hears', () => assert.deepEqual(side().strike('ann', 'bob', 1, 20, 20), [{ t: 'hit', a: 'ann', b: 'bob', side: 1 }]));
+test('a kick beside someone counts, and everyone hears', () => assert.deepEqual(side().strike('ann', 'bob', 1, 20, 20), [{ t: 'hit', a: 'ann', b: 'bob', side: 1, form: 0 }]));
 test('kicks that do not count', () => {
   const no = (g, ...a) => assert.deepEqual(g.strike(...a), []);
   no(side(20, { s: 204 }), 'ann', 'bob', 1, 20, 20); no(side(20, { d: 4 }), 'ann', 'bob', 1, 20, 20); no(side(), 'ann', 'bob', -1, 20, 20);

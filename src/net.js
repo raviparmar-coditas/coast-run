@@ -1,12 +1,12 @@
 // This device's side of a shared race: the connection, the server's clock, and where everyone else is right now.
 import { newRide, knock, trick } from './physics.js';
 import { damp } from './track.js';
-import { F, strike } from './fight.js';
+import { F, COMBO, BLOCK, strike, chained, blocks, stagger, parry } from './fight.js';
 import { fill, earn, placeCans } from './boost.js';
 import { pack, unpack, ahead } from './wire.js';
 
-const SEND = .05, BLEND = 20, JUMP = 8, RETRY = 1, GIVE_UP = 12;
-const SMOOTH = ['psi', 'lean', 'steer', 'tuck', 'slide', 'push', 'brake', 'load', 'kick', 'kickAim', 'jolt'], PLAIN = ['v', 'slideDir', 'crashed', 'kickSide', 'joltSide', 'balance', 'shove', 'nitro', 'mercy'];
+const SEND = .05, LATE = .15, BLEND = 20, JUMP = 8, RETRY = 1, GIVE_UP = 12;
+const SMOOTH = ['psi', 'lean', 'steer', 'tuck', 'slide', 'push', 'brake', 'load', 'kick', 'kickAim', 'jolt'], PLAIN = ['v', 'slideDir', 'crashed', 'kickSide', 'joltSide', 'balance', 'shove', 'nitro', 'mercy', 'form', 'open', 'swing'];
 
 // track: the road, or a function that gives the road with a certain name.
 // on(kind, message): 'seat', 'room', 'err', 'grid', 'over', 'shut', 'lost', 'back'. now: seconds, any starting point.
@@ -113,10 +113,14 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
     for (const m of inbox.splice(0)) {
       if (m.t === 'hit' && m.b === me) {
         const a = view(m.a); if (!a || q.crashed || q.finished || q.mercy) continue;
-        a.kickSide = m.side; events.push(strike(a, q) ? { ...knock(q, 'kick')[0], name: a.name, who: a.who } : { type: 'kicked', name: a.name, who: a.who });
+        a.kickSide = m.side;
+        if (blocks(q, m.side, LATE)) { parry(q, a); send({ t: 'block', id: m.a }); const e = { type: 'block', name: a.name, id: m.a, pts: BLOCK.pts }; earn(q, e); events.push(e); continue; }   // only this device knows when you swung
+        events.push(strike(a, q, m.form) ? { ...knock(q, 'kick')[0], name: a.name, who: a.who, form: m.form } : { type: 'kicked', name: a.name, who: a.who, form: m.form });
       } else if (m.t === 'hit' && m.a === me) {
         const b = view(m.b); if (!b || q.finished) continue;
-        q.foe = b; trick(q, F.hit); const e = { type: 'kick', name: b.name, pts: F.hit }; earn(q, e); events.push(e);
+        const pts = COMBO.pts[m.form] ?? F.hit; q.foe = b; trick(q, pts); chained(q, m.form); const e = { type: 'kick', name: b.name, id: m.b, pts, form: m.form }; earn(q, e); events.push(e);
+      } else if (m.t === 'block') {
+        const b = view(m.b); if (m.a === me && b && !q.crashed && !q.finished) { stagger(q, b); events.push({ type: 'blocked', name: b.name, id: m.b }); }
       } else if (m.t === 'down' && m.by === me) {
         q.downs++; if (q.finished) continue;
         trick(q, F.down); const e = { type: 'down', name: view(m.id)?.name ?? 'Rider', pts: F.down }; earn(q, e); events.push(e);

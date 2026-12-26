@@ -4,7 +4,7 @@
 import { mulberry } from '../src/track.js';
 import { newRide, stepTraffic, knock } from '../src/physics.js';
 import { makeRivals, stepRivals } from '../src/race.js';
-import { F, strike, enrage, moveOf } from '../src/fight.js';
+import { F, COMBO, strike, enrage, stagger, moveOf } from '../src/fight.js';
 import { placeCans, B } from '../src/boost.js';
 import { pack, unpack, ahead } from '../src/wire.js';
 import { castFor } from '../src/cast.js';
@@ -13,6 +13,7 @@ export const RIDERS = 6;
 export const R = {
   silent: 1, lost: 10,             // seconds without word before a rider fades, and before they are out
   slack: .8,                       // extra metres of reach for a kick between two devices
+  fresh: 1.2,                      // seconds in which someone may still say they blocked a hit
   early: .1,                       // how much sooner than allowed a kick may come, for uneven networks
   late: 60,                        // seconds the others get once the first person is home
 };
@@ -21,7 +22,7 @@ const DT = 1 / 120;
 export function makeShared({ players, track, seed, goAt }) {
   const rand = mulberry(seed), order = [...Array(RIDERS).keys()].map(i => [rand(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const spot = i => ({ s: track.start + Math.floor(order[i] / 3) * 5, d: -.4 + order[i] % 3 * 1.8 });
-  const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, who: p.who, ...spot(i), seen: goAt, at: goAt, kicked: -9, hitAt: -9 }));
+  const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, who: p.who, ...spot(i), seen: goAt, at: goAt, kicked: -9, rest: 0, run: 0, hitAt: -9 }));
   for (const h of humans) h.raw = { ...h };
   const kits = [...Array(RIDERS).keys()].filter(k => !players.some(p => p.kit === k));
   const rivals = makeRivals(track, rand).map(r => [rand(), r]).sort((a, b) => a[0] - b[0]).slice(0, RIDERS - players.length)
@@ -85,12 +86,20 @@ export function makeShared({ players, track, seed, goAt }) {
     strike(id, target, side, at, now) {
       const a = person(id), b = find(target);
       if (!a || !b || a === b || (side !== 1 && side !== -1) || !Number.isFinite(at) || Math.abs(at - now) > 1) return [];
-      if (a.left || a.finished || a.crashed || b.left || b.away || b.finished || b.crashed || b.mercy > 0 || now - a.kicked < moveOf(a).wait - R.early) return [];
+      if (a.left || a.finished || a.crashed || b.left || b.away || b.finished || b.crashed || b.mercy > 0 || now - a.kicked < (a.rest || moveOf(a).wait) - R.early) return [];
       const pa = ahead(a.raw, at - a.at, track), pb = b.ai ? { s: b.s - b.v * (t - at), d: b.d } : ahead(b.raw, at - b.at, track), dd = pb.d - pa.d, gap = pb.s - pa.s, m = moveOf(a);
       if (gap < -m.back - R.slack || gap > m.ahead + R.slack || Math.abs(dd) > m.reach + R.slack || dd * side < -R.slack) return [];
-      a.kicked = now;
-      if (b.ai) { a.kickSide = side; if (strike(a, b)) knock(b, 'kick'); enrage(b, a); } else { b.hitBy = a; b.hitAt = now; }
-      return [{ t: 'hit', a: id, b: target, side }];
+      const form = !a.who ? undefined : now - a.kicked <= COMBO.gap + m.windup + R.early ? a.run : 0;                    // which hit of a combo: counted here, not believed
+      a.kicked = now; if (a.who) { a.run = (form + 1) % 3; a.rest = m.windup + (form === 2 ? COMBO.rest : COMBO.wait); }
+      if (b.ai) { a.kickSide = side; if (strike(a, b, form)) knock(b, 'kick'); enrage(b, a); } else { b.hitBy = a; b.hitAt = now; b.run = 0; }
+      return [{ t: 'hit', a: id, b: target, side, ...(form !== undefined && { form }) }];
+    },
+
+    // id's device says it blocked the hit that by gave it a moment ago. Then nobody was hit, by staggers, and id may hit back at once.
+    block(id, by, now) {
+      const h = person(id), a = find(by); if (!h?.hitBy || h.hitBy !== a || now - h.hitAt > R.fresh || h.left || h.finished) return [];
+      h.hitBy = null; h.kicked = -9; if (a.ai) stagger(a, h); else { a.run = 0; a.kicked = now; }
+      return [{ t: 'block', a: by, b: id }];
     },
 
     grab(id, i) {

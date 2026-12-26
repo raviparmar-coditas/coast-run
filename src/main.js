@@ -8,7 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTrack, placeProps, clamp, damp, lerp, mulberry } from './track.js';
 import { newRide, stepTraffic, carAhead, autopilot, multiplier, COMBO } from './physics.js';
 import { makeRivals, stepRace, stepOwn, place as placeOf } from './race.js';
-import { F, WEAPON, moveOf, target } from './fight.js';
+import { F, WEAPON, moveOf, target, incoming } from './fight.js';
 import { B, placeCans } from './boost.js';
 import { makeNet } from './net.js';
 import { makeLobby, COLOURS } from './lobby.js';
@@ -18,7 +18,7 @@ import { COURSES, courseId } from './courses.js';
 import { loadCanyon, giveLand } from './canyon.js';
 import { CAST, castFor, riderId } from './cast.js';
 import { makeEffects, flameFor } from './effects.js';
-import { timer } from './timer.js';
+import { tempo, timer } from './timer.js';
 import { makePicker } from './picker.js';
 import { makeRider } from './rider.js';
 import { beats, showAt } from './show.js';
@@ -191,11 +191,16 @@ const clockText = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, 
 
 const ordinal = n => n + (['th', 'st', 'nd', 'rd'][n] ?? 'th');
 const pot = pts => `+${pts}${q.chain > 1 ? `   ×${multiplier(q)}` : ''}`;
+const bodyOf = e => bodies[rivals.find(r => e.id ? r.id === e.id : r.name === e.name)?.kit], slow = tempo(); let punch = 0;   // punch: 0..1, the camera leans in
+function ended(e) { const b = bodyOf(e); punch = 1; slow.hit(.32, .25); if (b) effects.finish(q.who, b, q.v); audio.whoosh(); }
 function onEvent(e) {
   if (e.type === 'slide') say(`Slide ${Math.round(e.metres)} m`, 1.3, pot(e.pts));
   if (e.type === 'near') say('Close one', 1.2, pot(e.pts));
-  if (e.type === 'kick') { knowsKick = true; shake = Math.max(shake, .3); audio.smack(); audio.clash(q.who); audio.thump(); say(`${CAST[q.who ?? 'riko'].move.did} ${e.name}`, 1.1, pot(e.pts)); loud = .8; }
-  if (e.type === 'down') { knowsKick = true; shake = Math.max(shake, .5); audio.smack(); audio.clash(q.who); audio.thump(); say(`${e.name} is down`, 1.6, pot(e.pts)); loud = 1.4; }
+  const word = CAST[q.who ?? 'riko'].move;
+  if (e.type === 'kick') { knowsKick = true; shake = Math.max(shake, e.form === 2 ? .6 : .3); audio.smack(); audio.clash(q.who); audio.thump(); if (e.form === 2) ended(e); else slow.hit(.07, .25); say(e.form === 2 ? word.finish : `${word.did} ${e.name}${e.form ? ' again' : ''}`, e.form === 2 ? 1.5 : 1.1, pot(e.pts)); loud = e.form === 2 ? 1.2 : .8; }
+  if (e.type === 'down') { knowsKick = true; shake = Math.max(shake, .5); audio.smack(); audio.clash(q.who); audio.thump(); if (q.form === 2 && q.swing) ended(e); punch = 1; slow.hit(.8, .35); say(`${e.name} is down`, 1.6, pot(e.pts)); loud = 1.4; }
+  if (e.type === 'block') { knowsKick = true; taps.k = 0; shake = Math.max(shake, .35); const b = bodyOf(e); if (b) effects.clash(rider, b, q.v); audio.parry(); slow.hit(.24, .22); say(`Blocked ${e.name}`, 1.3, `Hit back now   ${pot(e.pts)}`); loud = 1; }
+  if (e.type === 'blocked') { shake = Math.max(shake, .5); const b = bodyOf(e); if (b) effects.clash(rider, b, q.v); audio.parry(); say(`${e.name} blocked you`, 1.3, 'Steer away until you are steady'); loud = 1; }
   if (e.type === 'boost') { shake = Math.max(shake, .4); audio.whoosh(); }
   if (e.type === 'can') { audio.ping(); if (!loud) say('Boost picked up', 1.1); }
   if (e.type === 'empty' && !loud) say('No boost left', 1.2, `${CAST[q.who ?? 'riko'].move.button}, slide, pass cars close or grab a blue canister`);
@@ -294,7 +299,8 @@ function tick(dt) {                            // one physics step
     stepRace(q, rivals, input, dt, track, cars, cans).forEach(onEvent);
   }
   if (!knowsKick && hints < 3 && !AUTO && mode === 'ride' && msgLeft <= 0 && !q.crashed) { const r = target(q, rivals); if (r) { hints++; say(touch.on ? `Tap ${CAST[q.who].move.button}` : `F to ${CAST[q.who].move.verb}`, 1.2, `${r.name} is in reach`); } }
-  for (const r of rivals) if (moveOf(r) !== WEAPON || !r.load) r.told = false; else if (!r.told && r.kick < .1 && !r.crashed && !q.finished && q.s - r.s > -F.along && q.s - r.s < WEAPON.near + 1 && Math.abs(q.d - r.d) < WEAPON.reach + .6) { r.told = true; if (!loud) say(`${r.name} is swinging at you`, .9, 'Steer out of the way'); }
+  for (const r of rivals) if (moveOf(r) !== WEAPON || !r.load) r.told = false; else if (!r.told && r.kick < .1 && !r.crashed && !q.finished && q.s - r.s > -F.along && q.s - r.s < WEAPON.near + 1 && Math.abs(q.d - r.d) < WEAPON.reach + .6) { r.told = true; if (!loud) say(`${r.name} is swinging at you`, .9, `${touch.on ? `Tap ${CAST[q.who].move.button}` : 'F'} to block, or steer away`); }
+  for (const r of rivals) { const now = mode === 'ride' && incoming(r, q); if (now && !r.flashed) { effects.glint(bodies[r.kit].tip(new THREE.Vector3())); audio.glint(); } r.flashed = now; }
   track.bends.forEach((b, i) => { if (i > warned && b.sharp && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'space to slide'}`); } });
 }
 
@@ -315,7 +321,7 @@ function show(b, r, x, dt) {
 }
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;                   // asked for less movement: everyone just stands in their pose
-let staged = null, since = 0, snap = true, camYaw = 0, fov = 62; const G = {};
+let combo = 0, staged = null, since = 0, snap = true, camYaw = 0, fov = 62; const G = {};
 function draw(dt) {
   const idle = mode === 'title' || mode === 'room'; let act = null;
   if (idle) {                                  // the opening of whoever you picked
@@ -362,7 +368,8 @@ function draw(dt) {
   const j = shake * .10 + fast * fast * .006; camera.position.copy(camPos).add(want.set((Math.random() - .5) * j, (Math.random() - .5) * j, (Math.random() - .5) * j)); camera.lookAt(look);
   camera.rotateZ(q.lean * .055);
   const aside = idle ? 1 : 0; if (aside !== shift) { shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : -innerWidth * .24, tall ? innerHeight * .26 : 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the menu takes one side, you the other
-  fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0), 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+  punch = Math.max(0, punch - dt * 2.6);
+  fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0) - punch * 13, punch ? 9 : 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
   smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r); audio.update(q, mode !== 'ride');
 
@@ -375,6 +382,7 @@ function draw(dt) {
   const foe = q.foe, fight = foe && !q.finished && (q.balance < 1 || foe.balance < 1 || foe.crashed > 0) && Math.abs(foe.s - q.s) < 40;
   $('fight').style.opacity = fight ? 1 : 0;
   if (fight) { $('foe').textContent = foe.name; for (const [id, r] of [['mybal', q], ['foebal', foe]]) { const left = r.crashed ? 0 : r.balance; $(id).style.transform = `scaleX(${left})`; $(id).classList.toggle('low', left <= F.hurt); } }
+  if (q.hits !== combo) { combo = q.hits; [...$('combo').children].forEach((o, i) => o.classList.toggle('on', i < combo)); }
   const split = !shared && ghost && ghostOn && !q.finished ? q.time - ghostTime(ghost, q.s) : null; $('split').textContent = split === null ? '' : `${split < 0 ? '−' : '+'}${Math.abs(split).toFixed(1)} ghost`; $('split').className = split < 0 ? 'up' : 'down';
   if ((msgLeft -= dt) <= 0) $('msg').classList.remove('on');
   drawMap(); composer.render(dt);
@@ -408,7 +416,7 @@ function tune(real) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const { real, dt } = time(now); clock += dt;
+  const t = time(now), real = t.real, dt = t.dt * (shared || CALM || mode !== 'ride' ? 1 : slow.next(real)); clock += dt;   // friends share one clock, so no slow motion there
   net.frame(shared ? q : null, dt);
   if (shared) {
     rivals = net.views; for (const e of net.news(q)) onEvent(e);
@@ -427,6 +435,6 @@ requestAnimationFrame(frame);
 Object.defineProperties(game, Object.getOwnPropertyDescriptors({
   get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get net() { return net; }, get shared() { return shared; }, get mode() { return mode; }, get rider() { return rider; }, get cars() { return cars; }, get rec() { return rec; }, get cans() { return cans; }, get track() { return track; }, get who() { return who; }, effects, pick, setRoad: goTo, renderer, scene, camera, get ratio() { return ratio; },
   showTo(at) { while (since < at) { clock += 1 / 60; draw(1 / 60); } return since; },
-  advance(secs) { for (let t = 0; t < secs; t += 1 / 60) { clock += 1 / 60; if (mode !== 'paused') { tick(DT); tick(DT); } if (secs - t < 1.2) rider.update(q, 1 / 60, clock); } snap = true; draw(1 / 60); return { s: q.s | 0, mph: q.v * MPH | 0, slide: q.slide, crashes: q.crashes }; },
+  advance(secs) { for (let t = 0; t < secs; t += 1 / 60) { clock += 1 / 60; if (mode !== 'paused') { tick(DT); tick(DT); } if (secs - t < 1.2) { rider.update(q, 1 / 60, clock); if (t > 0) effects.update(1 / 60); } } snap = true; draw(1 / 60); return { s: q.s | 0, mph: q.v * MPH | 0, slide: q.slide, crashes: q.crashes }; },
 }));
 window.game = game;

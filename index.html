@@ -25,7 +25,7 @@
   #combo { margin-bottom: 8px } #combo[hidden] { display: none } #mult { font-size: 54px; line-height: 1; letter-spacing: -.03em; color: #ffc56b } #pot { font-size: 24px; font-weight: 600; margin-left: 10px }
   .hud i { display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden } .hud i i { background: #ffc56b; transform-origin: left } #combo i i { transform-origin: right }
   #draft { left: 50%; bottom: 34px; width: 150px; margin-left: -75px; text-align: center; opacity: 0; transition: opacity .15s } #draft i i { background: #9fe8ff }
-  #fight { left: 50%; bottom: 84px; width: 260px; margin-left: -130px; display: flex; gap: 16px; opacity: 0; transition: opacity .2s; font-weight: 600 } #fight div { flex: 1 } #fight i i { background: #8fe39a; transition: transform .12s } #fight i i.low { background: #ff7a5c } #fight div:last-child { text-align: right } #fight #foebal { transform-origin: right }
+  #fight { left: 50%; bottom: 84px; width: 260px; margin-left: -130px; display: flex; gap: 16px; opacity: 0; transition: opacity .2s; font-weight: 600 } #fight div { flex: 1 } #combo { float: right; padding-top: .28em } #combo b { display: inline-block; width: 9px; height: 9px; margin-left: 5px; border-radius: 50%; background: rgba(255,255,255,.28); transition: background .12s, transform .12s } #combo b.on { background: #ffc56b; transform: scale(1.25) } #fight i i { background: #8fe39a; transition: transform .12s } #fight i i.low { background: #ff7a5c } #fight div:last-child { text-align: right } #fight #foebal { transform-origin: right }
   #map { right: 16px; top: 12px; width: 105px; height: 140px }
   #msg { left: 0; right: 0; top: 17%; text-align: center; opacity: 0; transition: opacity .18s } #msg.on { opacity: 1 }
   #msg b { display: block; font-size: 34px; font-weight: 700; line-height: 1.15 } #msg span { font-size: 18px }
@@ -56,6 +56,7 @@
   .touch #race { left: var(--l); top: var(--t) } .touch #place { font-size: 36px }
   .touch #speed { left: 0; right: 0; bottom: var(--b); text-align: center } .touch #mph { font-size: 44px }
   .touch #draft { bottom: calc(var(--b) + 54px) }
+  .touch #combo b { width: 7px; height: 7px; margin-left: 3px }
   .touch #fight { bottom: calc(var(--b) + 98px); width: 200px; margin-left: -100px; font-size: 14px }
   .touch #map { top: calc(var(--t) + 52px); right: calc(var(--r) - 8px); width: 72px; height: 96px }
   .touch #points { top: var(--t); bottom: auto; right: calc(var(--r) + 60px); display: flex; flex-direction: column-reverse } .touch #score { font-size: 26px } .touch #combo { margin: 4px 0 0 } .touch #mult { font-size: 38px } .touch #pot { font-size: 19px }
@@ -65,7 +66,7 @@
     .touch #steer button { width: 72px; height: 88px } .touch #acts { gap: 8px; align-items: flex-end; width: 206px } .touch #acts #bbrake { order: 3 } .touch #acts button { width: 70px; height: 70px } .touch #acts #bslide { width: 90px; height: 90px } .touch #acts #bkick { margin-right: 0 } .touch #acts #bkick, .touch #acts #bboost { width: 62px; height: 62px }
   }
   @media (orientation: landscape) and (max-height: 480px) { .touch #panel h1 { font-size: 52px; margin-bottom: 10px } .touch #pbody dl { grid-template-columns: repeat(4, auto); font-size: 16px; gap: 2px 22px } .touch #pbody p { margin: 6px 0 10px } .touch #msg { top: 15% } .touch .turn { display: none } }
-  @media (orientation: landscape) and (max-width: 740px) { .touch #fight { width: 120px; margin-left: -60px } }
+  @media (orientation: landscape) and (max-width: 740px) { .touch #fight { width: 150px; margin-left: -75px } }
   #menu button { display: none } #menu.title:not(.how) :is(#bride, #bfriends, #bhow), #menu.how #bhow, #menu.paused :is(#bresume, #brestart, #bhome), .touch #menu.paused :is(#bghost, #bsound), #menu.done :is(#brestart, #bhome), #menu.shared:not(.end) :is(#bresume, #bsound, #bleave), #menu.end :is(#blobby, #bleave) { display: block } body:not(.touch) #menu { display: flex } #menu[hidden] { display: none !important } #menu.end #blobby { background: #ffc56b; color: #1b140a }
   #pbody table { border-spacing: 0; margin-bottom: 18px; font-size: 19px; font-variant-numeric: tabular-nums } #pbody td { padding: 3px 26px 3px 0; white-space: nowrap } #pbody th { text-align: left; font-size: 14px; font-weight: 600; opacity: .8; padding-right: 26px } @media (max-width: 600px) { #pbody table { font-size: 16px } #pbody th { font-size: 11px; padding-right: 10px } #pbody td { padding-right: 12px } } @media (max-height: 480px) { #pbody table { font-size: 15px; margin-bottom: 8px } #pbody td { padding-top: 0; padding-bottom: 0 } }
   #pbody .me { color: #ffc56b; font-weight: 700 } #pbody td i, #flist i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px }
@@ -102,7 +103,7 @@
 <canvas id="view"></canvas>
 <div class="hud" id="race"><div><span id="place">1st</span> <small id="of"></small></div><div id="time">0:00.0</div><div id="split"></div></div>
 <div class="hud" id="draft"><b>Slipstream</b><i><i id="charge"></i></i></div>
-<div class="hud" id="fight"><div>You<i><i id="mybal"></i></i></div><div><span id="foe"></span><i><i id="foebal"></i></i></div></div>
+<div class="hud" id="fight"><div>You<span id="combo"><b></b><b></b><b></b></span><i><i id="mybal"></i></i></div><div><span id="foe"></span><i><i id="foebal"></i></i></div></div>
 <canvas class="hud" id="map" width="120" height="160"></canvas>
 <div class="hud" id="msg" aria-live="polite"><b></b><span></span></div>
 <div class="hud" id="speed"><div class="tank" role="img" aria-label="Boost tank"><i><i></i></i><i><i></i></i><i><i></i></i></div><span id="mph">0</span><small>mph</small></div>
@@ -116,9 +117,9 @@
   <h1 id="ptitle">Coast Run</h1>
   <div id="title"><div id="picker" class="picker"></div></div>
   <div id="pbody"></div>
-  <div id="keys"><div class="bytouch"><span>Arrows steer</span><span>Tuck for speed</span><span>Slide round sharp bends</span><span>Swing your weapon at riders beside you</span><span>Blue canisters fill Boost</span><span class="turn">Turn your phone sideways for a wider view</span></div><div class="bykey">
+  <div id="keys"><div class="bytouch"><span>Arrows steer</span><span>Tuck for speed</span><span>Slide round sharp bends</span><span>Swing your weapon at riders beside you</span><span>Three hits in a row end in your finisher</span><span>Swing when a rival’s weapon flashes to block it</span><span>Blue canisters fill Boost</span><span class="turn">Turn your phone sideways for a wider view</span></div><div class="bykey">
     <span><kbd>←</kbd><kbd>→</kbd>steer</span><span><kbd>↑</kbd>push, then tuck</span><span><kbd>↓</kbd>foot brake</span>
-    <span><kbd>space</kbd>slide</span><span><kbd>F</kbd><span id="kname">swing</span></span><span><kbd>E</kbd>boost</span><span><kbd>R</kbd>restart</span><span><kbd>P</kbd>pause</span><span><kbd>G</kbd>ghost</span><span><kbd>M</kbd>sound</span>
+    <span><kbd>space</kbd>slide</span><span><kbd>F</kbd><span id="kname">swing</span></span><span><kbd>E</kbd>boost</span><span><kbd>R</kbd>restart</span><span><kbd>P</kbd>pause</span><span><kbd>G</kbd>ghost</span><span><kbd>M</kbd>sound</span><span>Three hits in a row end in your finisher</span><span>Swing when a rival’s weapon flashes to block it</span>
   </div></div>
   <div id="menu" hidden><button id="bride" class="main">Ride solo</button><button id="bfriends">Race friends</button><button id="bhow">How to play</button><button id="blobby">Back to lobby</button><button id="bresume">Carry on</button><button id="brestart">Restart</button><button id="bhome">Change rider or road</button><button id="bghost">Ghost: on</button><button id="bsound">Sound: on</button><button id="bleave">Leave race</button></div>
   <div id="pgo">Press any key to ride</div>

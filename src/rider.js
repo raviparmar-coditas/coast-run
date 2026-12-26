@@ -13,6 +13,7 @@ import { showAt, FACING } from './show.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0);
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+const FINISHER = { bat: [0, .28], staff: [1, .30], blade: [1, .22], hammer: [0, .34], scythe: [1, .16], katana: [0, .12] };   // after a finisher: turns, and how high off the ground
 const DECK = .115, SIDES = ['L', 'R'];
 
 function basis(up, a) {                        // turns the rest pose (up +Y, facing +Z) to face angle a
@@ -80,7 +81,7 @@ export function makeRider(models, look = {}) {
 
   // the opening (show.js) is told from where the camera stands: right, up, towards it
   const near = facing(FACING), right = V(near.z, 0, -near.x), seen = (a, k = 1) => V(0, a[1] * k, 0).addScaledVector(right, a[0] * k).addScaledVector(near, a[2] * k), was = Q();
-  const s = { show: 0, act: null, yaw: 0, roll: 0, fall: 0, bob: 0 };
+  const s = { show: 0, act: null, down: false, way: 0, falls: (look.who ?? '').length, spun: 1, over: 1, yaw: 0, roll: 0, fall: 0, bob: 0 };
   function update(q, dt, t) {
     const crash = q.crashed > 0;
     s.fall = damp(s.fall, crash ? 1 : 0, crash ? 9 : 30, dt);
@@ -90,8 +91,8 @@ export function makeRider(models, look = {}) {
 
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
-    const out = q.kick ?? 0, up = Math.max(q.load ?? 0, out), kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
-    const swing = weapon.step(q, dt);
+    const kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
+    const swing = weapon.step(q, dt), up = swing.up, daze = clamp(q.open ?? 0, 0, 1) * (crash ? 0 : 1);
     if (q.show !== undefined) s.act = showAt(look.who ?? 'riko', q.show, q.still); s.show = damp(s.show, q.show !== undefined ? 1 : 0, q.show !== undefined ? 60 : 9, dt); if (s.show < .01) s.act = null;
     const act = s.act, on = act ? s.show : 0, hold = act && ['', '2'].map(n => { was.setFromAxisAngle(near, act.w * Math.PI * 2); return { a: seen(act['a' + n]).normalize(), dir: seen(act['a' + n]).normalize().applyQuaternion(was), edge: seen(act['e' + n]).applyQuaternion(was) }; });
     P = blend(P, blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, .6)), up);
@@ -106,7 +107,7 @@ export function makeRider(models, look = {}) {
     const onDeck = v => v.applyEuler(board.rotation);
 
     const pelvis = V(...P.p); pelvis.y += buzz + crouch; pelvis.x -= q.lean * .16 * (1 - q.slide);
-    const torso = V(...P.t); torso.x -= q.lean * .22 + jolt * .55; torso.normalize();   // a kick folds you away from it
+    const torso = V(...P.t); torso.x -= q.lean * .22 + jolt * .55; torso.x += Math.sin(t * 11) * .34 * daze; torso.z -= (.22 + Math.cos(t * 8.3) * .20) * daze; torso.normalize();   // a kick folds you away from it
     const hipQ = basis(Y.clone().lerp(torso, .45), P.hip), chestQ = basis(torso, P.chest);
     const headUp = Y.clone().lerp(torso, .22), headQ = basis(headUp, lerp(-q.lean * .35 - q.slide * q.slideDir * .12, FACING + (act?.face ?? 0), on));
 
@@ -136,6 +137,7 @@ export function makeRider(models, look = {}) {
 
       const hand = V(...P[k]); hand.y += buzz * 2 + crouch; hand.x -= q.lean * .20 * (1 - q.slide) + jolt * .25; hand.y += Math.abs(jolt) * .22;
       if (!act) weapon.wrist(i, q, hand);
+      if (daze) hand.add(V((i ? -.16 : .16) * daze + Math.sin(t * 13 + i * 2) * .14 * daze, (.30 + Math.cos(t * 12 + i * 3) * .22) * daze, .12 * daze));   // thrown off balance: arms out, rowing
       const sh = at('upperarm' + k, 'chest', cur.chest, chestP), outward = V(front ? 1 : -1, 0, 0).applyQuaternion(cur.chest);
       const elbow = joint(sh, hand, len.upper, len.fore, outward.multiplyScalar(lerp(.6, 1, q.tuck)).add(V(0, lerp(-.7, .55, q.tuck), 0)).addScaledVector(facing(P.chest), -.35));
       put('upperarm' + k, aim(seg('upperarm' + k, 'forearm' + k), elbow.clone().sub(sh), cur.chest));
@@ -163,11 +165,18 @@ export function makeRider(models, look = {}) {
     if (act) {                                 // rolling in, jumping, turning about; the board can flip on its own
       const roll = act.flip * Math.PI * 2, about = act.spin * Math.PI * 2; body.rotation.y += about; body.position.set(0, act.hop, -act.back); board.position.set(.08 * Math.sin(roll), act.hop * .96 + .08 * (1 - Math.cos(roll)), -act.back); board.rotation.y += about; board.rotation.z += roll;
     }
-    if (s.fall > .01) {
-      body.rotation.set(-1.35 * s.fall, s.fall * .8, .3 * s.fall); body.position.y = .16 * s.fall;
+    if (swing.form === 2 && swing.hit && !act) {   // the end of a combo carries you round, or off the ground
+      const [turns, high] = FINISHER[who.weapon], k = clamp(swing.since / .55, 0, 1), about = -q.kickSide * turns * Math.PI * 2 * (1 - (1 - k) ** 2), hop = Math.sin(k * Math.PI) * high;
+      body.rotation.y += about; body.position.y += hop; board.rotation.y += about; board.position.y += hop * .97;
+    }
+    if (crash && !s.down) { s.way = s.falls++ % 3; s.spun = 0; s.over = jolt < -.1 ? 1 : -1; } s.down = crash; s.spun = Math.min(1, s.spun + dt / .7);
+    if (s.fall > .01) {                        // three ways to go down: flat, rolling over, head over heels
+      const far = (s.way === 2 ? s.spun : 1 - (1 - s.spun) ** 2) * Math.PI * 2 * (s.spun < 1 ? 1 : 0), up = Math.sin(s.spun * Math.PI), lie = -1.35 * s.fall;
+      body.rotation.set(lie - (s.way === 2 ? far : 0), s.over * (s.fall * -.8 + (s.way === 1 ? far : 0)), .3 * s.fall); body.position.y = .16 * s.fall + up * [.10, .35, .60][s.way]; body.position.z = 0;
+      if (s.way === 2) { body.position.y += .85 * (Math.cos(lie) - Math.cos(lie - far)); body.position.z = .85 * (Math.sin(lie) - Math.sin(lie - far)); }   // turning about the hips, not the feet
       board.position.set(-.9 * s.fall, Math.sin(Math.min(1, s.fall) * 3.1) * .5, 1.3 * s.fall); board.rotation.set(s.fall * 2.9, s.fall * 1.4, 0);
     }
   }
   const fine = []; root.traverse(o => { if (/_(bits|kit)/.test(o.name) || /_(bits|kit)/.test(o.parent?.name)) fine.push(o); });   // what is too small to see from afar
-  return { root, body, board, update, bones, ghost, paint, fine, who: look.who ?? 'riko' };
+  return { root, body, board, update, tip: out => weapon.items[0].localToWorld(out.set(0, weapon.use.long, 0)), bones, ghost, paint, fine, who: look.who ?? 'riko' };
 }

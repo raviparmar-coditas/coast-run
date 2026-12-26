@@ -46,6 +46,14 @@ export function makeAudio() {
       const [notes, wave, secs, loud] = S, t = ctx.currentTime;
       notes.forEach((hz, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), long = secs / (1 + i * .5); o.type = wave; o.frequency.setValueAtTime(hz, t); if (who === 'volt') o.frequency.exponentialRampToValueAtTime(hz * .5, t + long); g.gain.setValueAtTime(loud, t); g.gain.exponentialRampToValueAtTime(.001, t + long); o.connect(g).connect(master); o.start(t); o.stop(t + long + .02); });
     },
+    glint() {                                  // now is the time to block
+      if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime; o.type = 'triangle'; o.frequency.setValueAtTime(2100, t); o.frequency.exponentialRampToValueAtTime(3300, t + .07); g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.001, t + .16); o.connect(g).connect(master); o.start(t); o.stop(t + .2);
+    },
+    parry() {                                  // steel on steel
+      if (!ctx) return; const t = ctx.currentTime;
+      [1480, 2230, 3340, 5010].forEach((hz, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), long = .55 / (1 + i * .45); o.type = 'sine'; o.frequency.value = hz; g.gain.setValueAtTime(.17 / (1 + i * .4), t); g.gain.exponentialRampToValueAtTime(.0008, t + long); o.connect(g).connect(master); o.start(t); o.stop(t + long + .02); });
+      const { g, src } = chain('bandpass', 3800, .9); g.gain.setValueAtTime(.7, t); g.gain.exponentialRampToValueAtTime(.001, t + .07); src.stop(t + .1);
+    },
     smack() {                                  // boot on jacket
       if (!ctx) return;
       const { g, src } = chain('bandpass', 1100, .7), t = ctx.currentTime;

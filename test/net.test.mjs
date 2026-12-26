@@ -49,11 +49,17 @@ const count = (R, k) => R.devices.map(D => D.log.filter(x => x === k).length);
 function check(name, R) {
   const [a] = R.devices; for (const D of R.devices) if (D.board) assert.deepEqual(D.board, a.board, 'everyone sees the same results');
   assert.equal(a.board.length, 6); for (const D of R.devices) assert.ok(Math.abs(a.board.find(r => r.id === D.q.id).time - D.q.time) < 1.01, 'your time is your time');
-  console.log(`  ${name}: ${R.secs.toFixed(0)} s, side by side ${R.near.toFixed(0)} s, 95% within ${R.p95.toFixed(2)} m, landed ${count(R, 'kick')}, taken ${count(R, 'kicked')}, downs ${count(R, 'down')}, floored ${R.devices.map(D => D.q.crashes)}, cans ${count(R, 'can')}`);
+  console.log(`  ${name}: ${R.secs.toFixed(0)} s, side by side ${R.near.toFixed(0)} s, 95% within ${R.p95.toFixed(2)} m, landed ${count(R, 'kick')}, taken ${count(R, 'kicked')}, blocks ${count(R, 'block')}, blocked ${count(R, 'blocked')}, downs ${count(R, 'down')}, floored ${R.devices.map(D => D.q.crashes)}, cans ${count(R, 'can')}`);
 }
 
 test('two people on a good WiFi', () => { const R = play({}); check('WiFi, 2', R); assert.ok(R.p95 < .25); });
 test('six people, all kicking', () => { const R = play({ people: 6, seed: 2 }); check('WiFi, 6', R); assert.ok(R.p95 < .3); assert.ok(count(R, 'kick').reduce((a, b) => a + b) > 5); });
+test('blocks work between friends, near and far: whoever is blocked hears of it', () => {
+  for (const [delay, jitter] of [[.003, .002], [.06, .02]]) {
+    let made = 0, heard = 0; for (const seed of [11, 12]) { const R = play({ people: 6, seed, delay, jitter, whos: ['ren', 'volt', 'riko', 'kage', 'bones', 'spark'] }); check(`blocks, ${delay * 1000} ms`, R); made += count(R, 'block').reduce((a, b) => a + b); heard += count(R, 'blocked').reduce((a, b) => a + b); }
+    assert.ok(made >= 3, `${made} blocks`); assert.ok(heard >= made * .6 && heard <= made, `${heard} of ${made} heard`);         // not when they fell or finished meanwhile
+  }
+});
 test('slow and uneven: 150 ms there and back, give or take 50', () => {
   const far = []; for (const seed of [3, 4, 5, 6]) { const R = play({ people: 3, seed, delay: .075, jitter: .025 }); check('slow, 3', R); far.push(R.p95); }
   const mean = far.reduce((a, b) => a + b) / far.length; assert.ok(mean < .5 && Math.max(...far) < .7, far.map(x => x.toFixed(2)).join(', '));    // single races differ: over 30 of them it was .40 on average, .58 at worst

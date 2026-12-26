@@ -64,6 +64,16 @@ const USE = {
 // The swing in four steps, for a rider at your right: [out to them, up, forwards]. 0 drawn back, 1 the hit, 2 swung through.
 const ROUND = { hand: [[-.02, 1.40, -.18], [.40, 1.20, .12], [.26, .98, .40]], aim: [[.10, .84, -.54], [.95, .16, .20], [.52, -.50, .70]] };
 const ABOVE = { hand: [[.02, 1.52, -.06], [.38, 1.22, .12], [.34, .94, .30]], aim: [[-.35, .72, -.60], [.96, .22, .16], [.76, -.52, .40]] };
+// The second hit of a combo comes back the way the first one went; the third is the rider's own finisher.
+const BACK = { hand: [[.12, .96, .42], [.42, 1.16, .10], [.14, 1.46, -.16]], aim: [[.35, -.35, .87], [.97, .12, .10], [.30, .80, -.55]] };
+const FINISH = {
+  bat: { hand: [[.04, .86, -.24], [.42, 1.14, .14], [.18, 1.64, .20]], aim: [[.25, -.45, -.85], [.97, .08, .22], [.30, .92, -.25]] },             // up from the ground
+  staff: { hand: [[.02, 1.64, 0], [.36, 1.22, .14], [.36, .88, .26]], aim: [[-.50, .86, -.10], [.95, .28, .12], [.86, -.42, .28]] },               // down from the sky
+  blade: { hand: [[-.10, 1.48, -.10], [.42, 1.18, .16], [.10, .92, .46]], aim: [[-.30, .80, -.50], [.95, .14, .28], [-.40, -.30, .86]] },          // both at once
+  hammer: { hand: [[-.04, 1.70, -.06], [.38, 1.22, .12], [.40, .80, .26]], aim: [[-.45, .60, -.66], [.96, .20, .18], [.80, -.55, .22]] },
+  scythe: { hand: [[-.10, 1.10, -.36], [.40, 1.06, .10], [.12, 1.10, .46]], aim: [[-.15, .25, -.96], [.98, .02, .18], [-.10, .12, .99]] },         // round and round
+  katana: { hand: [[-.22, 1.02, -.20], [.44, 1.20, .16], [.28, 1.58, .10]], aim: [[-.55, -.10, -.83], [.97, .18, .15], [.55, .80, -.20]] },        // drawn, and already over
+};
 const along = (list, p, out) => { const i = p < 1 ? 0 : 1, t = clamp(p - i, 0, 1); return out.set(...[0, 1, 2].map(k => lerp(list[i][k], list[i + 1][k], t))); };
 
 // who: the rider's data. lit: how strongly the arc of a swing shines.
@@ -75,7 +85,7 @@ export function arm(kind, parent, colour, hue) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('color', new THREE.BufferAttribute(tint, 3).setUsage(THREE.DynamicDrawUsage)); geo.setIndex(idx);
   const arc = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); arc.frustumCulled = false; arc.visible = false; arc.name = 'arc'; arc.renderOrder = 3; parent.add(arc);
 
-  const past = [], s = { p: 0, up: 0, hit: false, since: 9 }, h = V(), a = V(), b = V(), e = V(), off = V(), m4 = new THREE.Matrix4(), x = V(), turn = V(0, 1, 0), path = use.chop ? ABOVE : ROUND;
+  const past = [], s = { p: 0, up: 0, hit: false, since: 9, was: 0, form: 0 }, h = V(), a = V(), b = V(), e = V(), off = V(), m4 = new THREE.Matrix4(), x = V(), turn = V(0, 1, 0), first = use.chop ? ABOVE : ROUND; let path = first;
   // where the hand is and where the weapon points at moment p of a swing to side w, turned by yaw towards someone further ahead
   const handAt = (p, w, yaw, out) => { along(path.hand, p, out); out.x *= -w; return out; };
   const aimAt = (p, w, yaw, out) => { along(path.aim, p, out).normalize(); out.x *= -w; return out.applyAxisAngle(turn, w * yaw * (p < 1 ? p : 1)); };
@@ -84,9 +94,10 @@ export function arm(kind, parent, colour, hue) {
     use, items, arc, two,
     // call first: moves the swing on. up: how far the rider has left the riding pose for it
     step(q, dt) {
-      const load = Math.max(q.load ?? 0, q.kick ?? 0); s.up = load; s.since += dt;
-      if (load < .02) { s.p = 0; s.hit = false; } else if ((q.kick ?? 0) > .08 && !s.hit) { s.hit = true; s.since = 0; }
-      if (s.hit) s.p = Math.min(2, s.p + dt * (s.p < 1 ? 17 : 6.5));
+      const load = Math.max(q.load ?? 0, q.kick ?? 0), sw = q.swing ?? 0, anew = sw > 0 && (!s.was || sw < s.was - .1); s.was = sw; s.since += dt; s.up = Math.max(load, s.up - dt * 4.5);
+      if (anew || s.up < .02) { s.p = 0; s.hit = false; s.form = q.form ?? 0; path = [first, BACK, FINISH[kind]][s.form] ?? first; }       // between the hits of a combo the weapon does not go back to rest
+      if ((q.kick ?? 0) > .08 && !s.hit) { s.hit = true; s.since = 0; }
+      if (s.hit) s.p = Math.min(2, s.p + dt * (s.p < 1 ? 17 : s.form === 2 ? 5 : 6.5));
       return s;
     },
     // the wrist of hand i (0 left, 1 right). from: where the riding pose has it
@@ -94,7 +105,7 @@ export function arm(kind, parent, colour, hue) {
       const w = q.kickSide > 0 ? 1 : -1, yaw = yawOf(q), up = s.up;
       if (i === 1 || two) {
         const rest = i === 1 ? h.set(...use.hand).lerp(from, Math.max(q.tuck, q.slide, q.push, q.brake)) : h.copy(from);
-        const lag = two && i === (w > 0 ? 0 : 1) ? .45 : 0; handAt(clamp(s.p - lag, 0, 2), w, yaw, a); if (lag) { a.y -= .10; a.z -= .06; a.x *= .55; }
+        const lag = two && i === (w > 0 ? 0 : 1) ? s.form === 2 ? .12 : .45 : 0; handAt(clamp(s.p - lag, 0, 2), w, yaw, a); if (lag) { a.y -= .10; a.z -= .06; a.x *= .55; }
         return from.copy(rest).lerp(a, up);
       }
       handAt(s.p, w, yaw, a); aimAt(s.p, w, yaw, b); return from.lerp(a.addScaledVector(b, -use.gap), up);
@@ -103,7 +114,7 @@ export function arm(kind, parent, colour, hue) {
     aim(i, q, hand, out) {
       const w = q.kickSide > 0 ? 1 : -1, yaw = yawOf(q), lag = i === 1 ? .0 : 0, right = !two || i === 0, up = s.up;
       out.set(...(right ? use.carry : use.other)); if (q.tuck > 0) out.lerp(h.set(right ? -.16 : .16, .30, -.94), q.tuck * .8); if (q.slide > 0) out.lerp(h.set(right ? -.45 : .45, .55, -.70), q.slide); out.normalize();
-      const late = two && (right ? w < 0 : w > 0) ? .45 : 0; aimAt(clamp(s.p - late - lag, 0, 2), w, yaw, a); out.lerp(a, up).normalize();
+      const late = two && (right ? w < 0 : w > 0) ? s.form === 2 ? .12 : .45 : 0; aimAt(clamp(s.p - late - lag, 0, 2), w, yaw, a); out.lerp(a, up).normalize();
       const low = (.20 - hand.y) / use.long; if (out.y < low) { out.y = low; out.normalize(); }                                 // never through the road
       aimAt(clamp(s.p + .06, 0, 2), w, yaw, b).sub(aimAt(clamp(s.p - .06, 0, 2), w, yaw, h)); e.set(...use.edge); if (!right) e.x *= -1; if (b.lengthSq() > 1e-6) e.normalize().lerp(b.normalize(), up);
       return out;
@@ -125,7 +136,7 @@ export function arm(kind, parent, colour, hue) {
       geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
     },
     trail(q) {
-      const lit = s.hit ? clamp(1.35 - s.since * 5.2, 0, 1) : 0; arc.visible = lit > .01 && s.p > .05; if (!arc.visible) return;
+      const lit = s.hit ? clamp(1.35 - s.since * (s.form === 2 ? 3 : 5.2), 0, 1) * (s.form === 2 ? 2.2 : 1) : 0; arc.visible = lit > .01 && s.p > .05; if (!arc.visible) return;
       const w = q.kickSide > 0 ? 1 : -1, yaw = yawOf(q);
       for (let i = 0; i < C; i++) {
         const t = i / (C - 1), p = Math.max(0, s.p - (1 - t) * 1.15), glow = t * t * lit; handAt(p, w, yaw, h); aimAt(p, w, yaw, a);

@@ -14,5 +14,5 @@ test('a frame dated before the start adds nothing, and a long pause adds one sho
 });
 test('the game loop takes its time from here', () => {
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8').split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');   // without comments: code hidden in one once made the game run three times too fast
-  assert.match(main, /= time\(now\); clock \+= dt;/);
+  assert.match(main, /^  const t = time\(now\), real = t\.real, dt = t\.dt \* [^/]*; clock \+= dt;/m);
 });
