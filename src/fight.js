@@ -31,7 +31,7 @@ export const moveOf = a => a.who ? WEAPON : KICK;
 export const COMBO = { gap: 2.2, wait: .55, rest: 1.2, windup: .3, hurt: [.22, .26, .40], shove: [3.2, 3.6, 7], pts: [100, 150, 250] };
 // window: how long before it lands you may swing to block. Whoever is blocked staggers for 'open' seconds, in which a hit hurts 'more'; stun: until they swing again.
 export const BLOCK = { window: .42, open: 1.6, more: 1.5, stun: 1.5, pts: 150 };
-const windOf = a => a.ai ? moveOf(a).tell : a.who && a.form === 2 ? COMBO.windup : moveOf(a).windup;
+const windOf = a => a.ai ? a.tell ?? moveOf(a).tell : a.who && a.form === 2 ? COMBO.windup : moveOf(a).windup;
 
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
 const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
@@ -48,7 +48,7 @@ export const target = (q, rivals) => nearest(q, rivals).find(r => reaches(q, r))
 // form: which hit of a combo it was, if a is a person with a weapon.
 export function strike(a, b, form) {
   const c = a.who && form !== undefined ? { hurt: COMBO.hurt[form], shove: COMBO.shove[form] } : moveOf(a); b.hits = b.streak = 0;
-  b.balance = Math.max(0, b.balance - c.hurt * (b.open > 0 ? BLOCK.more : 1)); b.sore = F.sore; b.shove = a.kickSide * c.shove; if (form === 2) b.swing = b.load = b.kick = 0; b.jolt = 1; b.joltSide = a.kickSide;
+  b.balance = Math.max(0, b.balance - c.hurt * (a.harm ?? 1) * (b.open > 0 ? BLOCK.more : 1)); b.sore = F.sore; b.shove = a.kickSide * c.shove; if (form === 2) b.swing = b.load = b.kick = 0; b.jolt = 1; b.joltSide = a.kickSide;
   b.v *= F.slow; b.hitBy = a; b.hitAgo = F.credit;
   a.foe = b; b.foe = a;
   return b.balance <= 0;
@@ -100,7 +100,7 @@ function begin(q, others, input) {
 // A rival's temper: it rises while someone they dislike is beside them, and at 1 they lash out.
 function simmer(r, humans, rivals, dt) {
   const at = r.grudge && humans.includes(r.enemy) ? r.enemy : humans.find(h => dares(r, h)), cross = !!at && dares(r, at) && !at.mercy;
-  if (!r.tired) r.temper = clamp(r.temper + (cross ? (r.grudge ? F.angry : r.mean) : r.grudge ? 0 : -.5) * dt, 0, 1);
+  if (!r.tired) r.temper = clamp(r.temper + (cross ? (r.grudge ? r.angry ?? F.angry : r.mean) : r.grudge ? 0 : -.5) * dt, 0, 1);
   if (r.temper >= 1 && at && ready(r) && !rivals.some(o => o.swing && o.aimed === at)) { r.temper = 0; r.aimed = at; start(r, at); }
 }
 // Moves a kick on. True at the moment the foot arrives.

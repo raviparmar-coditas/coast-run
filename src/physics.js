@@ -164,11 +164,12 @@ export function carAhead(q, cars) {
   return first;
 }
 
-export function stepTraffic(cars, q, dt, track, rand, last = q) {
+// most: cars around you at once.
+export function stepTraffic(cars, q, dt, track, rand, last = q, most = 4) {
   for (const c of cars) c.s += c.v * dt;
   for (let i = cars.length - 1; i >= 0; i--) if (cars[i].s < last.s - 40 || cars[i].s > q.s + 420) cars.splice(i, 1);
   const far = cars.reduce((m, c) => Math.max(m, c.s), q.s), here = cars.filter(c => c.s >= q.s - 40).length;
-  if (here < 4 && far < q.s + 230 && q.s + 330 < track.length) {
+  if (here < most && far < q.s + 230 && q.s + 330 < track.length) {
     const oncoming = rand() < .93;
     cars.push({
       id: Math.floor(rand() * 1e9), s: q.s + 260 + rand() * 70, d: oncoming ? -1.85 : 1.85,

@@ -2,6 +2,7 @@
 import { qrcode } from '../vendor/qrcode/qrcode.js';
 import { CAST } from './cast.js';
 import { COURSES } from './courses.js';
+import { LEVELS } from './levels.js';
 import { makePicker } from './picker.js';
 
 const $ = id => document.getElementById(id), NAME = 'coast-run-name', SEAT = 'coast-run-seat';
@@ -19,7 +20,7 @@ export function makeLobby({ net, back, mine, pick }) {
   $('fcode').value = (new URLSearchParams(location.search).get('room') ?? '').toUpperCase().slice(0, 4);
 
   if ($('fcode').value.length === 4) { $('friends').classList.add('invited'); document.querySelector('.forcode').textContent = 'You are invited to room'; $('fcreate').textContent = 'Or create your own room'; }
-  $('fcreate').addEventListener('click', () => { if (busy) return; wait(true); note('Opening a room…'); net.create(name(), mine().who, mine().road); });
+  $('fcreate').addEventListener('click', () => { if (busy) return; wait(true); note('Opening a room…'); net.create(name(), mine().who, mine().road, mine().level); });
   $('fform').addEventListener('submit', e => { e.preventDefault(); if (busy) return; const code = $('fcode').value.trim().toUpperCase(); if (code.length !== 4) return note('A room code has four letters.'); wait(true); note('Joining…'); net.join(code, name(), seat()?.code === code ? seat().token : undefined, mine().who); });
   $('fstart').addEventListener('click', () => net.start());
   $('fleave').addEventListener('click', () => { keep(sessionStorage, SEAT, null); net.leave(); lobby.show(); });
@@ -29,7 +30,7 @@ export function makeLobby({ net, back, mine, pick }) {
   function room(m) {
     const inside = !!m, host = inside && m.host === m.you, here = inside ? m.players.filter(p => p.on).length : 0;
     $('fform').hidden = inside; $('froom').hidden = !inside; $('fback').hidden = inside; $('friends').classList.toggle('guest', inside && !host); if (!inside) return;
-    $('fcodebig').textContent = m.code; picker.show(m.players.find(p => p.id === m.you).who, m.road, !host); $('froad').textContent = host ? `Road: ${COURSES[m.road].name}` : `${m.players.find(p => p.id === m.host).name} picked ${COURSES[m.road].name}`;
+    $('fcodebig').textContent = m.code; picker.show(m.players.find(p => p.id === m.you).who, m.road, m.level, !host); $('froad').textContent = host ? '' : `${m.players.find(p => p.id === m.host).name} picked ${COURSES[m.road].name}, ${LEVELS[m.level].name}`;
     $('fhow').textContent = m.lan ? 'Friends on the same WiFi scan this, or open' : 'Friends scan this, or open';
     const local = /^(localhost|127\.|\[::1\])/.test(location.host), origin = local ? m.lan : location.origin, link = origin && `${origin}/?room=${m.code}`;
     $('finvite').hidden = !link; $('flonely').hidden = !!link;

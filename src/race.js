@@ -4,6 +4,7 @@ import { clamp, damp } from './track.js';
 import { newRide, step, autopilot, trick } from './physics.js';
 import { chase, stepFight, fightOwn, fightRivals } from './fight.js';
 import { stepBoost } from './boost.js';
+import { LEVELS, levelId } from './levels.js';
 
 export const NAMES = ['Kai', 'Mara', 'Juno', 'Theo', 'Remy'];
 // pace: how slippery they are through the air. bold: how fast they dare take a bend. line: where on the road they like to be.
@@ -12,11 +13,14 @@ const FIELD = [
   { pace: .90, bold: .93, line: .9 }, { pace: .97, bold: .97, line: 3.0 }, { pace: 1.04, bold: 1.0, line: 1.4 },
   { pace: 1.11, bold: 1.03, line: 2.7, mean: .35 }, { pace: 1.20, bold: 1.07, line: 2.0, mean: .5 },
 ];
+// How a rival fights on this level (see fight.js). On Normal nothing is set: then the plain rules hold.
+export const ruled = level => { const id = levelId(level), { angry, tell, harm } = LEVELS[id]; return id === 'normal' ? {} : { angry, tell, harm }; };
 export const DRAFT = { near: 1.2, far: 10, side: 1.0, fill: 1.3, boost: 1.7 };
 
-export function makeRivals(track, rand) {
+export function makeRivals(track, rand, level) {
+  const id = levelId(level), L = LEVELS[id];
   return FIELD.map((f, i) => Object.assign(newRide(track), {
-    name: NAMES[i], ai: true, kit: i + 1, ...f, base: f.pace * (1 + (rand() - .5) * .08), s: track.start + 6 + i * 5, d: f.line, home: f.line, ahead: true, beaten: false,
+    name: NAMES[i], ai: true, kit: i + 1, ...f, base: f.pace * L.pace * (1 + (rand() - .5) * .08), bold: f.bold * L.bold, mean: Math.max(L.mean[0], (f.mean ?? 0) * L.mean[1]), wait: L.wait, chase: L.chase, ...ruled(id), s: track.start + 6 + i * 5, d: f.line, home: f.line, ahead: true, beaten: false,
   }));
 }
 
@@ -64,7 +68,7 @@ function overtakes(q, others) {
   return events;
 }
 // A light elastic band, so there is usually someone to race.
-const band = (r, q) => { r.pace = r.base * (1 + clamp((q.s - r.s) / 900, -.16, .16)); };
+const band = (r, q) => { r.pace = r.base * (1 + clamp((q.s - r.s) / 900, -(r.wait ?? .16), r.chase ?? .16)); };
 
 // Solo: you and the rivals, all on this device.
 export function stepRace(q, rivals, input, dt, track, cars, cans = []) {

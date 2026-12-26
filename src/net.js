@@ -1,4 +1,5 @@
 // This device's side of a shared race: the connection, the server's clock, and where everyone else is right now.
+import { ruled } from './race.js';
 import { newRide, knock, trick } from './physics.js';
 import { damp } from './track.js';
 import { F, COMBO, BLOCK, strike, chained, blocks, stagger, parry } from './fight.js';
@@ -53,11 +54,11 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
     net.cars.splice(0, net.cars.length, ...m.cars.map(c => ({ ...c, from: c.s, at: m.at })));
     if (!same) {
       net.cans = placeCans(track); inbox = []; race = { goAt: m.goAt, me, sim: m.goAt };
-      net.views = m.riders.filter(r => r !== me && !r.left).map(r => Object.assign(newRide(track), { id: r.id, name: r.name, kit: r.kit, who: r.who, ai: r.ai, s: r.s, d: r.d, ahead: r.s > me.s, beaten: false, es: 0, ed: 0, at: m.goAt, finished: r.finished, time: r.time }));
+      net.views = m.riders.filter(r => r !== me && !r.left).map(r => Object.assign(newRide(track), { id: r.id, name: r.name, kit: r.kit, who: r.who, ai: r.ai, s: r.s, d: r.d, ahead: r.s > me.s, beaten: false, es: 0, ed: 0, at: m.goAt, finished: r.finished, time: r.time, ...r.ai && ruled(m.level) }));
       for (const v of net.views) v.raw = { ...v };
     }
     for (const i of m.taken) net.cans[i].taken = true;
-    if (!same) on('grid', { goAt: m.goAt, road: m.road, me, you: m.you && unpack(m.you) });
+    if (!same) on('grid', { goAt: m.goAt, road: m.road, level: m.level, me, you: m.you && unpack(m.you) });
   }
   function snap(m) {
     if (!race) return;
@@ -71,9 +72,9 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
     }
   }
 
-  net.create = (name, who, road) => { reset(); want = { t: 'create', name, who, road }; connect(); };
+  net.create = (name, who, road, level) => { reset(); want = { t: 'create', name, who, road, level }; connect(); };
   net.join = (code, name, token, who) => { reset(); want = { t: 'join', code, name, token, who }; connect(); };
-  net.pick = (what, id) => { if (want && what === 'who') want.who = id; send({ t: what, [what]: id }); };   // your rider ('who'), or as host the 'road'
+  net.pick = (what, id) => { if (want && what === 'who') want.who = id; send({ t: what, [what]: id }); };   // your rider ('who'), or as host the 'road' or the 'level'
   net.leave = () => { send({ t: 'leave' }); reset(); };
   net.start = () => send({ t: 'start' });
   net.finish = q => send({ t: 'fin', time: q.time });

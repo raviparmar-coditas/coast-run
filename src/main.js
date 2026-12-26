@@ -15,6 +15,7 @@ import { makeLobby, COLOURS } from './lobby.js';
 import { recorder, ghostAt, ghostTime, valid } from './ghost.js';
 import { buildWorld, makeCar, makeWarning, makeCan, makeLabel, LOOKS } from './world.js';
 import { COURSES, courseId } from './courses.js';
+import { LEVELS, levelId } from './levels.js';
 import { loadCanyon, giveLand } from './canyon.js';
 import { CAST, castFor, riderId } from './cast.js';
 import { makeEffects, flameFor } from './effects.js';
@@ -42,7 +43,7 @@ const models = Object.fromEntries((await Promise.all(names.map(load))).map((m, i
 performance.mark('models');
 const store = { get: k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true } catch { return false } } };
 const asked = new URLSearchParams(location.search);
-let who = riderId(asked.get('who') ?? store.get('coast-run-who')), wish = courseId(asked.get('road') ?? store.get('coast-run-road'));      // the rider and road you picked
+let who = riderId(asked.get('who') ?? store.get('coast-run-who')), wish = courseId(asked.get('road') ?? store.get('coast-run-road')), level = levelId(asked.get('level') ?? store.get('coast-run-level'));      // the rider, road and level you picked
 
 // ---------------------------------------------------------------- the road: only one is ever built
 const tracks = {}, trackOf = id => tracks[id] ??= buildTrack(id), extras = {};
@@ -130,7 +131,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyM') say(audio.toggle() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') toggleGhost();
   else if (e.code === 'KeyR') restart();
-  else if (mode === 'title') { if (e.code === 'Space' || e.code === 'Enter') begin(); else if (k === 'l' || k === 'r') picker.step('who', k === 'l' ? -1 : 1); else if (k === 'u' || k === 'd') picker.step('road', k === 'u' ? -1 : 1); }
+  else if (mode === 'title') { if (e.code === 'Space' || e.code === 'Enter') begin(); else if (k === 'l' || k === 'r') picker.step('who', k === 'l' ? -1 : 1); else if (k === 'u' || k === 'd') picker.step('road', k === 'u' ? -1 : 1); else if (e.code === 'KeyL') picker.step('level', 1); }
   else if (mode === 'done' && (e.code === 'Space' || e.code === 'Enter') && doneFor > .8) restart();
   else if (e.code === 'KeyP' || e.code === 'Escape') pause(shared ? !menu : mode === 'ride');
 });
@@ -165,10 +166,10 @@ $('panel').addEventListener('click', () => { audio.start(); if (mode === 'title'
 const game = { pilot: null };                // test hooks. pilot: a function (q, others) => extra input, with the autopilot steering
 let q = newRide(track), cars = [], rand = mulberry(AUTO ? 1 : Date.now()), mode = 'title', howTo = false, cans = placeCans(track), clock = 0, acc = 0, doneFor = 0, shake = 0, warned = -1;
 const carMeshes = new Map();
-const own = (key, id = track.id) => id === 'coast' ? key : `${key}-${id}`, BEST = 'coast-run-best-v2', GHOST = 'coast-run-ghost-v1';   // each road has its own. v2: combos changed what a score means
+const own = (key, id = track.id) => `${key}${id === 'coast' ? '' : `-${id}`}${level === 'normal' ? '' : `-${level}`}`, BEST = 'coast-run-best-v2', GHOST = 'coast-run-ghost-v1';   // each road has its own, on each level. v2: combos changed what a score means
 let rivals = [], rec = recorder(), ghostOn = true, ghost = null;
 function lineUpSolo() {                        // you and the five riders you did not pick
-  rivals = makeRivals(track, rand); q.who = who; const looks = castFor([{ id: 'me', kit: 0, who }, ...rivals.map(r => ({ id: r.name, kit: r.kit, ai: true }))]);
+  rivals = makeRivals(track, rand, level); q.who = who; const looks = castFor([{ id: 'me', kit: 0, who }, ...rivals.map(r => ({ id: r.name, kit: r.kit, ai: true }))]);
   for (const r of rivals) r.who = looks[r.name];
   dress([{ kit: 0, who }, ...rivals], true); wear(bodies[0]);
 }
@@ -190,7 +191,7 @@ function panel(html) {
   $('keys').hidden = mode === 'done' || (mode === 'title' && !howTo); $('bhow').textContent = howTo ? 'Back' : 'How to play'; $('menu').hidden = !shared && mode === 'ride'; $('menu').className = mode === 'title' ? 'title' + (howTo ? ' how' : '') : shared ? 'shared' + (mode === 'done' ? ' end' : '') : mode; $('brestart').textContent = mode === 'done' ? 'Ride again' : 'Restart'; $('pads').hidden = $('pause').hidden = mode !== 'ride' || menu;
   if (shared) $('pgo').textContent = mode === 'ride' ? 'The race goes on while you are here' : over ? '' : 'Waiting for the others…';
   else if (touch.on) $('pgo').textContent = mode === 'title' || mode === 'paused' ? '' : 'Tap to ride again';
-  else $('pgo').textContent = mode === 'title' ? howTo ? '' : '← → rider  ·  ↑ ↓ road  ·  Space to ride' : mode === 'paused' ? 'Press P to carry on' : 'Press Space to ride again';
+  else $('pgo').textContent = mode === 'title' ? howTo ? '' : '← → rider  ·  ↑ ↓ road  ·  L level  ·  Space to ride' : mode === 'paused' ? 'Press P to carry on' : 'Press Space to ride again';
 }
 const clockText = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -233,7 +234,7 @@ function finish() {
   }
   mode = 'done'; msgLeft = 0;
   const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-  panel(`<dl>${row('Place', `${ordinal(placeOf(q, rivals))} of ${rivals.length + 1}`)}${row('Score', q.score.toLocaleString())}${row('Time', clockText(q.time))}${row('Best combo', `×${q.bestChain}`)}${row('Longest slide', `${Math.round(q.best)} m`)}${row('Top speed', `${Math.round(q.topSpeed * MPH)} mph`)}${row('Knockdowns', q.downs)}${row('Crashes', q.crashes)}</dl><p>${best ? 'Your best score yet' : `Best score ${old.score.toLocaleString()}`}<br>${fastest ? (saved ? 'Your fastest run: it rides as your ghost next time' : 'Your fastest run') : `${gap.toFixed(1)} s behind your ghost`}</p>`);
+  panel(`<dl>${row('Level', LEVELS[level].name)}${row('Place', `${ordinal(placeOf(q, rivals))} of ${rivals.length + 1}`)}${row('Score', q.score.toLocaleString())}${row('Time', clockText(q.time))}${row('Best combo', `×${q.bestChain}`)}${row('Longest slide', `${Math.round(q.best)} m`)}${row('Top speed', `${Math.round(q.topSpeed * MPH)} mph`)}${row('Knockdowns', q.downs)}${row('Crashes', q.crashes)}</dl><p>${best ? `Your best score yet on ${LEVELS[level].name}` : `Best score ${old.score.toLocaleString()}`}<br>${fastest ? (saved ? 'Your fastest run: it rides as your ghost next time' : 'Your fastest run') : `${gap.toFixed(1)} s behind your ghost`}</p>`);
   if (fastest && !AUTO) nextGhost = rec.done(q);
 }
 let nextGhost = null;
@@ -249,7 +250,7 @@ const net = makeNet({ url: location.origin.replace(/^http/, 'ws') + '/ws', track
   if (kind === 'back' && shared) say('Back in the race', 1.2);
   if (kind === 'err' || kind === 'shut' || (kind === 'lost' && !m.trying)) { if (shared) solo(); mode = 'room'; panel(); lobby.failed(m.m ? m : { m: 'Lost the connection to the host. Join again, or go back to ride solo.' }); }
 } });
-const lobby = makeLobby({ net, back: solo, mine: () => ({ who, road: wish }), pick });
+const lobby = makeLobby({ net, back: solo, mine: () => ({ who, road: wish, level }), pick });
 function openRoom(message) { mode = 'room'; panel(); lobby.show(message); }
 function fresh() {                             // an empty road
   q = newRide(track); cars = []; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear();
@@ -268,8 +269,9 @@ async function goTo(id) {
 // You chose a rider or a road, on the title screen or in the lobby.
 function pick(what, id) {
   if (what === 'who') { who = riderId(id); store.set('coast-run-who', who); if (net.room) net.pick('who', who); if (!shared) lineUpSolo(); }
+  else if (what === 'level') { level = levelId(id); store.set('coast-run-level', level); if (net.room) net.pick('level', level); if (!shared) { lineUpSolo(); loadGhost(); } }
   else { wish = courseId(id); store.set('coast-run-road', wish); if (net.room) net.pick('road', wish); else goTo(wish); }
-  picker.show(who, wish);
+  picker.show(who, wish, level);
 }
 const bestOn = id => { const b = store.get(own(BEST, id)); return b && Number.isFinite(b.time) ? `Best ${clockText(b.time)}` : 'Not ridden yet'; };
 const picker = makePicker($('picker'), pick, bestOn);
@@ -299,7 +301,7 @@ function tick(dt) {                            // one physics step
   if (game.pilot) Object.assign(input, game.pilot(q, rivals));
   if (shared) for (const e of stepOwn(q, rivals, input, dt, track, cars, cans)) { if (e.type === 'strike' || e.type === 'grab') net.claim(e); else onEvent(e); }
   else {
-    stepTraffic(cars, q, dt, track, rand);
+    stepTraffic(cars, q, dt, track, rand, q, LEVELS[level].cars);
     if (!q.finished) rec.add(q);
     stepRace(q, rivals, input, dt, track, cars, cans).forEach(onEvent);
   }
@@ -438,7 +440,7 @@ function frame(now) {
   draw(dt);
   tune(real);
 }
-fresh(); lineUpSolo(); loadGhost(); picker.show(who, wish); panel(); renderer.compile(scene, camera); if (AUTO) begin(); else if (lobby.resume()) openRoom();
+fresh(); lineUpSolo(); loadGhost(); picker.show(who, wish, level); panel(); renderer.compile(scene, camera); if (AUTO) begin(); else if (lobby.resume()) openRoom();
 performance.mark('built'); draw(1 / 60); snap = true; performance.mark('drawn');
 $('loading').remove();
 requestAnimationFrame(frame);

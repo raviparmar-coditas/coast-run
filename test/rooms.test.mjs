@@ -53,3 +53,8 @@ test('everyone picks a rider, the host picks the road, nonsense falls back', () 
   a.say({ t: 'start' }); const g = b.last('grid'); assert.equal(g.road, 'coast'); assert.equal(g.riders.length, 6); assert.ok(g.riders.every(r => typeof r.who === 'string'));
   a.say({ t: 'road', road: 'coast' }); w.wait(6, beat(w, a, b)); assert.equal(b.last('room').road, 'coast'); assert.ok(b.last('snap'));
 });
+test('the host picks the level, and the race is run on it', () => {
+  const w = world(), a = w.person(), b = w.person(); a.say({ t: 'create', name: 'Ann', level: 'easy' }); b.say({ t: 'join', code: a.last('seat').code, name: 'Bo' }); assert.equal(b.last('room').level, 'easy');
+  b.say({ t: 'level', level: 'hard' }); assert.equal(a.last('room').level, 'easy'); a.say({ t: 'level', level: 'hard' }); assert.equal(b.last('room').level, 'hard'); a.say({ t: 'level', level: 'silly' }); assert.equal(b.last('room').level, 'normal');
+  a.say({ t: 'level', level: 'hard' }); a.say({ t: 'start' }); assert.equal(b.last('grid').level, 'hard');
+});

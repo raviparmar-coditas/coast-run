@@ -8,6 +8,7 @@ import { F, COMBO, strike, enrage, stagger, moveOf } from '../src/fight.js';
 import { placeCans, B } from '../src/boost.js';
 import { pack, unpack, ahead } from '../src/wire.js';
 import { castFor } from '../src/cast.js';
+import { LEVELS, levelId } from '../src/levels.js';
 
 export const RIDERS = 6;
 export const R = {
@@ -19,13 +20,14 @@ export const R = {
 };
 const DT = 1 / 120;
 
-export function makeShared({ players, track, seed, goAt }) {
+export function makeShared({ players, track, seed, goAt, level }) {
+  level = levelId(level);
   const rand = mulberry(seed), order = [...Array(RIDERS).keys()].map(i => [rand(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const spot = i => ({ s: track.start + Math.floor(order[i] / 3) * 5, d: -.4 + order[i] % 3 * 1.8 });
   const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, who: p.who, ...spot(i), seen: goAt, at: goAt, kicked: -9, rest: 0, run: 0, hitAt: -9 }));
   for (const h of humans) h.raw = { ...h };
   const kits = [...Array(RIDERS).keys()].filter(k => !players.some(p => p.kit === k));
-  const rivals = makeRivals(track, rand).map(r => [rand(), r]).sort((a, b) => a[0] - b[0]).slice(0, RIDERS - players.length)
+  const rivals = makeRivals(track, rand, level).map(r => [rand(), r]).sort((a, b) => a[0] - b[0]).slice(0, RIDERS - players.length)
     .map(([, r], i) => Object.assign(r, { id: 'r' + i, ai: true, kit: kits[i], ...spot(players.length + i) }));
   const looks = castFor([...humans, ...rivals]); for (const a of [...humans, ...rivals]) a.who = looks[a.id];
   const all = [...humans, ...rivals], cars = [], cans = placeCans(track), find = id => all.find(a => a.id === id), person = id => humans.find(h => h.id === id);
@@ -39,7 +41,7 @@ export function makeShared({ players, track, seed, goAt }) {
     for (const h of humans) move(h, t);
     const racing = humans.filter(h => !h.left && !h.finished), on = racing.length ? racing : humans, was = new Set(cars);
     const lead = on.reduce((m, h) => h.s > m.s ? h : m), last = on.reduce((m, h) => h.s < m.s ? h : m);
-    stepTraffic(cars, lead, DT, track, rand, last);
+    stepTraffic(cars, lead, DT, track, rand, last, LEVELS[level].cars);
     for (const c of cars) if (!was.delete(c)) news.push({ t: 'car', c: { ...c }, at: t });
     for (const c of was) news.push({ t: 'uncar', id: c.id });
 
@@ -56,7 +58,7 @@ export function makeShared({ players, track, seed, goAt }) {
   return {
     humans, rivals, cars, cans, goAt,
     // What a device needs to set the race up, or to find its way back into it.
-    grid: id => ({ t: 'grid', goAt, road: track.id, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
+    grid: id => ({ t: 'grid', goAt, road: track.id, level, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
       cars: cars.map(c => ({ ...c })), at: t, taken: cans.flatMap((c, i) => c.taken ? [i] : []), you: person(id) && t > goAt ? pack(person(id).raw) : null }),
 
     step(now) {

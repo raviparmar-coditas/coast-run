@@ -5,6 +5,7 @@ import { makeShared, RIDERS, R } from './shared.js';
 import { buildTrack } from '../src/track.js';
 import { courseId } from '../src/courses.js';
 import { riderId } from '../src/cast.js';
+import { levelId } from '../src/levels.js';
 
 export const LIMIT = { rooms: 50, tries: 10, idle: 600, bytes: 2048, rate: 60, name: 12, away: 10 };
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ', COUNTDOWN = 4, SNAP = .05;   // no I, L or O: too easy to misread
@@ -17,7 +18,7 @@ export function makeRooms({ track, now, release = '', pick = randomInt }) {
   const rooms = new Map(), who = new Map();            // who: connection -> { room, id, ... }
 
   const tell = (room, msg) => { for (const p of room.players) p.conn?.send(msg); };
-  const show = room => { for (const p of room.players) p.conn?.send({ t: 'room', code: room.code, you: p.id, host: room.players[0].id, racing: !!room.race, road: room.road, lan: p.conn.lan,
+  const show = room => { for (const p of room.players) p.conn?.send({ t: 'room', code: room.code, you: p.id, host: room.players[0].id, racing: !!room.race, road: room.road, level: room.level, lan: p.conn.lan,
     players: room.players.map(x => ({ id: x.id, name: x.name, kit: x.kit, who: x.who, on: !!x.conn })) }); };
   const fail = (conn, m, why) => conn.send({ t: 'err', m, why });
 
@@ -38,7 +39,7 @@ export function makeRooms({ track, now, release = '', pick = randomInt }) {
   function create(conn, m) {
     if (rooms.size >= LIMIT.rooms) return fail(conn, 'All rooms are in use. Try again in a few minutes.');
     let code; do code = Array.from({ length: 4 }, () => LETTERS[pick(LETTERS.length)]).join(''); while (rooms.has(code));
-    const room = { code, players: [], race: null, road: courseId(m.road), next: 1, used: now(), snap: 0 }; rooms.set(code, room); enter(conn, room, m);
+    const room = { code, players: [], race: null, road: courseId(m.road), level: levelId(m.level), next: 1, used: now(), snap: 0 }; rooms.set(code, room); enter(conn, room, m);
   }
   function join(conn, m) {
     const w = who.get(conn), t = now(); w.tries = w.tries.filter(x => t - x < 60);
@@ -56,7 +57,7 @@ export function makeRooms({ track, now, release = '', pick = randomInt }) {
   }
   function start(room) {
     const on = room.players.filter(p => p.conn); if (on.length < 2) return fail(room.players[0].conn, 'You need at least two people.');
-    room.race = makeShared({ players: on, track: roadOf(room.road), seed: pick(2 ** 31), goAt: now() + COUNTDOWN }); room.said = []; room.snap = 0;
+    room.race = makeShared({ players: on, track: roadOf(room.road), level: room.level, seed: pick(2 ** 31), goAt: now() + COUNTDOWN }); room.said = []; room.snap = 0;
     for (const p of on) p.conn.send(room.race.grid(p.id)); show(room);
   }
   // Finishing times are kept, for people who find their way back.
@@ -70,6 +71,7 @@ export function makeRooms({ track, now, release = '', pick = randomInt }) {
     start: w => { if (w.room && w.p === w.room.players[0] && !w.room.race) start(w.room); },
     who: (w, m) => { if (w.room && w.p.who !== riderId(m.who)) { w.p.who = riderId(m.who); show(w.room); } },
     road: (w, m) => { if (w.room && w.p === w.room.players[0] && w.room.road !== courseId(m.road)) { w.room.road = courseId(m.road); show(w.room); } },   // the race that is on keeps its own road
+    level: (w, m) => { if (w.room && w.p === w.room.players[0] && w.room.level !== levelId(m.level)) { w.room.level = levelId(m.level); show(w.room); } },
     st: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.state(w.p.id, m.q, m.at, now())); },
     strike: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.strike(w.p.id, m.id, m.side, m.at, now())); },
     block: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.block(w.p.id, m.id, now())); },

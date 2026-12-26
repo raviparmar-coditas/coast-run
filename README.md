@@ -7,7 +7,7 @@ A small downhill longboard race that runs in the browser (Three.js). Start it fr
 
 then open http://localhost:3000. Any other static server works too, but only for solo play.
 
-Pick one of six riders and one of six roads (Coast, Mountains, Sunset Point, Palm Island, Green Cliffs, Tuna Canyon). Each road keeps its own best score and ghost.
+Pick one of six riders and one of six roads (Coast, Mountains, Sunset Point, Palm Island, Green Cliffs, Tuna Canyon). Three levels (Easy, Normal, Hard) change how fast and how angry the rivals are, how hard they hit and how many cars there are. Each road keeps its own best score and ghost on each level.
 
 | Key | Does |
 |---|---|
@@ -58,6 +58,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
 - `src/tuna.js` and `assets/land/`: Tuna Canyon Road in California, a road that really exists: its line, heights, air photo and scanned ground. `tools/bake_road.py` makes them. `src/land.js` cuts the road into the real hills and places the plants; `src/canyon.js` draws them.
 - `src/cast.js`: the six riders as data (colour, move, weapon, boost). `src/rider.js`: poses one from the ride state (`POSES`). `src/anime.js`: how they are lit. `src/show.js`: everyone's opening on the first screen, as key poses. `src/weapons.js`: the weapons' shapes, how they are held and swung. `src/effects.js`: boosts and the sparks of a hit. `src/picker.js`: the rider and road tiles.
+- `src/levels.js`: Easy, Normal and Hard as numbers (`LEVELS`).
 - `src/music.js`: the songs as notes (`SONGS`: first screen, each road, finish) and the instruments that play them live. `src/audio.js`: every other sound. `soundtrack()` in `src/main.js` picks the song and how exciting it is.
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
