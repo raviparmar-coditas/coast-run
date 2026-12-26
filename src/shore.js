@@ -1,6 +1,6 @@
 // What the newer seaside roads have and Coast has not: shallows and surf, palms, flowers, sheep, gulls, and rocks out in the sea.
 import * as THREE from 'three';
-import { mulberry } from './track.js';
+import { mulberry, noise, smooth } from './track.js';
 
 const geometry = (pos, idx, extra = {}) => {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (idx) g.setIndex(idx); g.computeVertexNormals();
@@ -76,8 +76,33 @@ function sheep() {
   return { wool: geometry(wool), dark: geometry(dark) };
 }
 
+// Rock over the road: an arch, or a tunnel if it is long. Cut like a tube: what you see from inside is a rough half ellipse, outside it is a boulder.
+function arch(track, from, to) {
+  const HALF = 7.7, TALL = 7.2, AROUND = 18, long = to - from, steps = Math.max(5, Math.round(long / 2.5)), pos = [], idx = [], thick = long > 40 ? 9 : 4.6;
+  const ring = (s, outer) => { for (let i = 0; i <= AROUND; i++) {
+    const a = Math.PI * i / AROUND, c = Math.cos(a), h = Math.sin(a), end = Math.min(s - from, to - s) / 5, w = outer ? thick * (.62 + .38 * smooth(0, 1, end)) * (1 + .30 * noise(s * .16 + i * .45, i * .37 + (outer ? 7 : 0))) : .55 * noise(s * .31 + 3, i * .7), d = c * (HALF + w), y = h * (TALL + w * (outer ? .9 : 1)) - (h < .02 ? 1.6 : 0);
+    const [x, z] = track.plan(s, d); pos.push(x, track.roadY(s) + y, z);
+  } };
+  for (let k = 0; k <= steps; k++) { const s = from + long * k / steps; ring(s, false); ring(s, true); }
+  const N = AROUND + 1, face = (a, b, c, d) => idx.push(a, b, c, b, d, c);
+  for (let k = 0; k < steps; k++) for (let i = 0; i < AROUND; i++) { const p = k * 2 * N + i, q = p + 2 * N; face(p, p + 1, q, q + 1); face(p + N + 1, p + N, q + N + 1, q + N); }
+  for (const k of [0, steps]) for (let i = 0; i < AROUND; i++) { const p = k * 2 * N + i; if (k) face(p, p + 1, p + N, p + N + 1); else face(p + 1, p, p + N + 1, p + N); }
+  return geometry(pos, idx);
+}
+// Water that comes down the rock beside the road. It follows the land, a hand's breadth above it.
+function waterfall(track, ribbon, s, side, time) {
+  const cols = [7.2, 7.8, 8.4, 9, 9.8, 10.6, 11.6, 12.8, 14, 16, 19, 23, 28].map(d => d * side); if (side < 0) cols.reverse();
+  const g = ribbon(track, cols, s - 6.5, s + 6.5, .65, (q, d) => track.landY(q, d) + .35), m = new THREE.MeshStandardMaterial({ color: 0xe6f4f8, transparent: true, roughness: .25, side: THREE.DoubleSide, depthWrite: false, emissive: 0x274048 });
+  g.setAttribute('across', new THREE.Float32BufferAttribute(Array.from({ length: g.attributes.position.count }, (_, i) => Math.floor(i / cols.length) / (g.attributes.position.count / cols.length - 1) * 2 - 1), 1));
+  m.onBeforeCompile = sh => { sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float across; varying vec3 vW; varying float vA;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = position; vA = across;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float time; varying vec3 vW; varying float vA; float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', 'float run = nn(vec2(vA * 16., vW.y * .5 + time * 5.5)) * .6 + nn(vec2(vA * 47., vW.y * 1.3 + time * 8.)) * .4; diffuseColor.a = smoothstep(1., .55, abs(vA) + (nn(vec2(vW.y * .5, 3.)) - .5) * .5) * (.42 + .75 * run); diffuseColor.rgb *= .72 + .5 * run;'); };
+  m.customProgramCacheKey = () => 'waterfall'; const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; return mesh;
+}
+
 // Places them all. Returns what must happen every frame.
-export function shore({ scene, track, props, extra, scatter, look, leafy }) {
+export function shore({ scene, track, props, extra, scatter, look, leafy, rock, ribbon, courses, dim }) {
   const time = { value: 0 }, sway = m => { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat gust = position.y * position.y * .0011 * (1. + .6 * sin(time * .7 + instanceMatrix[3].x * .02)); transformed.x += gust * sin(time * 1.7 + instanceMatrix[3].z * .11 + position.z * .4); transformed.z += gust * .7 * sin(time * 1.3 + instanceMatrix[3].x * .13);'); }; m.customProgramCacheKey = () => 'sway'; return m; };
   if (props.palms) {
     const bark = new THREE.MeshStandardMaterial({ color: 0x8d7a62, vertexColors: true, roughness: 1 }), frond = new THREE.MeshStandardMaterial({ map: frondTexture(), alphaTest: .33, side: THREE.DoubleSide, roughness: .55, envMapIntensity: .7, emissive: 0x0c1c04 }); frond.onBeforeCompile = leafy; sway(frond);
@@ -88,15 +113,24 @@ export function shore({ scene, track, props, extra, scatter, look, leafy }) {
   const { petals, stem } = flower(), green = new THREE.MeshStandardMaterial({ color: 0x55712c, side: THREE.DoubleSide, roughness: 1 });
   for (const k of [0, 1]) scatter(props.flowers.filter(p => p.kind === k), [[petals, new THREE.MeshStandardMaterial({ color: look.flowers[k], emissive: look.flowers[k], emissiveIntensity: .12, side: THREE.DoubleSide, roughness: .9 })], [stem, green]], { cast: false, vary: .2, size: 90 });
 
+  const holes = courses.arches ?? [], stone = rock(); stone.side = THREE.DoubleSide;
+  for (const [a, b] of holes) { const m = new THREE.Mesh(arch(track, a, b), stone); m.castShadow = m.receiveShadow = true; scene.add(m); }
+  for (const [s, side] of courses.falls ?? []) scene.add(waterfall(track, ribbon, s, side, time));
+  // lanterns along a long tunnel
+  const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 3, 1.3) }), bulbs = holes.filter(([a, b]) => b - a > 40).flatMap(([a, b]) => { const out = []; for (let s = a + 6; s < b - 3; s += 14) out.push([s, -4.4], [s, 4.4]); return out; });
+  if (bulbs.length) { const m = new THREE.InstancedMesh(new THREE.SphereGeometry(.16, 10, 8), lamp, bulbs.length), M = new THREE.Matrix4(); bulbs.forEach(([s, d], i) => { const [x, z] = track.plan(s, d); m.setMatrixAt(i, M.makeTranslation(x, track.roadY(s) + 5.3, z)); }); m.computeBoundingSphere(); scene.add(m); }
+  // how deep inside a tunnel a stretch of road is, 0..1: the light from the sky fades there
+  const inside = s => holes.reduce((m, [a, b]) => b - a > 40 ? Math.max(m, Math.min(smooth(a - 2, a + 16, s), 1 - smooth(b - 16, b + 2, s))) : m, 0);
+
   // gulls: a few circle over the water beside every stretch of road
   const wing = [0, 0, .20, 0, 0, -.16, .55, .10, -.02, .55, .10, -.02, 0, 0, -.16, .52, .10, -.16, .55, .10, -.02, .52, .10, -.16, 1.15, .04, -.20], other = []; for (let i = 0; i < wing.length; i += 9) for (const j of [0, 6, 3]) other.push(-wing[i + j], wing[i + j + 1], wing[i + j + 2]);
   const body = [0, .05, .42, -.08, 0, 0, .08, 0, 0, .08, 0, 0, -.08, 0, 0, 0, .03, -.46], shade = []; for (let i = 0; i < 18; i++) shade.push(...(i % 9 === 8 ? [.12, .12, .14] : [1, 1, 1])); for (let i = 0; i < 6; i++) shade.push(1, 1, 1);
   const bird = geometry([...wing, ...other, ...body], null, { color: [3, shade] }), feather = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, vertexColors: true, side: THREE.DoubleSide, roughness: 1, emissive: 0x3a3d42 });
   feather.onBeforeCompile = sh => { sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat own = instanceMatrix[3].y * 3.1, beat = smoothstep(-.2, .5, sin(time * .8 + float(gl_InstanceID) * 1.7)); transformed.y += abs(position.x) * (.16 + .55 * beat * sin(time * 8.5 + float(gl_InstanceID) * 2.3));'); }; feather.customProgramCacheKey = () => 'gull';
-  const r = mulberry(9), flock = []; for (let s = 90; s < track.length - 60; s += 150) { const [x, , z] = track.point(s, -(26 + r() * 30)), y = track.roadY(s) + 6 + r() * 7; for (let i = 0; i < 5; i++) flock.push({ x, y: y + r() * 7, z, R: 11 + r() * 22, a: r() * 6.3, w: (.20 + r() * .14) * (s % 300 ? 1 : -1) }); }
+  const r = mulberry(9), flock = []; for (let s = 90; s < track.length - 60; s += 150) { const side = track.edge(s, -1) === 'rail' ? -1 : 1; if (track.edge(s, side) !== 'rail') continue; const [x, , z] = track.point(s, side * (26 + r() * 30)), y = track.roadY(s) + 6 + r() * 7; for (let i = 0; i < 5; i++) flock.push({ x, y: y + r() * 7, z, R: 11 + r() * 22, a: r() * 6.3, w: (.20 + r() * .14) * (s % 300 ? 1 : -1) }); }
   const gulls = new THREE.InstancedMesh(bird, feather, flock.length), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1); gulls.frustumCulled = false; scene.add(gulls);
-  return t => {
-    time.value = t;
+  return (t, focus, s = 0) => {
+    time.value = t; dim(1 - .60 * inside(s));
     flock.forEach((b, i) => { const a = b.a + t * b.w; P.set(b.x + Math.cos(a) * b.R, b.y + Math.sin(t * .5 + b.a) * 1.2, b.z + Math.sin(a) * b.R); E.set(0, -a + (b.w < 0 ? Math.PI : 0), b.w < 0 ? -.35 : .35); gulls.setMatrixAt(i, M.compose(P, Q.setFromEuler(E), one)); });
     gulls.instanceMatrix.needsUpdate = true;
   };

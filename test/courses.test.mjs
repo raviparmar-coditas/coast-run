@@ -21,7 +21,12 @@ for (const id of ids) {
   const track = buildTrack(id);
   test(`${id}: downhill all the way`, () => { for (let s = 0; s < track.length - 2; s += 2) assert.ok(track.roadY(s + 2) < track.roadY(s), `uphill at ${s}`); });
 
-  if (!COURSES[id].line) test(`${id}: land never folds, and the road never comes near itself`, () => {
+  if (COURSES[id].places) test(`${id}: swings round without touching itself, and no land from elsewhere covers the road`, () => {
+    for (let s = 0; s < track.length; s += 20) for (let u = s + 300; u < track.length; u += 20) { const [x, z] = track.plan(s, 0), [x1, z1] = track.plan(u, 0); assert.ok(Math.hypot(x - x1, z - z1) > 90, `${s} and ${u} are close`); }
+    for (let s = 6; s < track.length - 6; s += 5) for (const sd of [-1, 1]) for (let d = 5; d <= 420; d += d < 30 ? 3 : 15) { const [x, z] = track.plan(s, sd * d), n = track.nearest(x, z); if (d < 25) assert.ok(n); if (n && n.a < 9 && Math.abs(n.s - s) > 40) assert.ok(track.landY(s, sd * d) < track.roadY(n.s) - 1, `${s}, ${sd * d} lies on the road at ${n.s | 0}`); }
+    for (let s = 6; s < track.length - 6; s += 5) for (let d = -5; d <= 6; d++) assert.ok(Math.abs(track.landY(s, d) - track.roadY(s)) < .5, `the verge at ${s}, ${d}`);
+  });
+  else if (!COURSES[id].line) test(`${id}: land never folds, and the road never comes near itself`, () => {
     let bad = 0;
     for (let s = 10; s < track.length - 10; s += 4) for (let d = -150; d <= 150; d += 5) {
       const [x, z] = track.plan(s, d), [x1, z1] = track.plan(s + 1, d), [x2, z2] = track.plan(s, d + 1);
@@ -60,9 +65,13 @@ for (const id of ids) {
 }
 
 // ---------------------------------------------------------------- the seaside
-for (const id of ['coast', 'sunset', 'island', 'cliffs']) test(`${id}: the sea lies on the left all the way, and the road stays dry above it`, () => {
+test('the newer seaside roads are no copies of Coast: land on both sides changes at least five times, and they swing further round', () => {
+  const turn = t => { let lo = 9, hi = -9; for (let s = 0; s < t.finish; s += 5) { lo = Math.min(lo, t.heading(s)); hi = Math.max(hi, t.heading(s)); } return hi - lo; }, coast = turn(buildTrack('coast'));
+  for (const id of ['sunset', 'island', 'cliffs']) { const t = buildTrack(id), kinds = new Set(); let last = '', changes = 0; for (let s = 0; s < t.finish; s += 5) { const k = `${t.kindAt(s, -1)} ${t.kindAt(s, 1)}`; kinds.add(k); if (k !== last) changes++; last = k; } assert.ok(changes >= 5 && kinds.size >= 4, `${id}: ${[...kinds]}`); assert.ok(turn(t) > coast * 1.1, `${id}: ${turn(t)} against ${coast}`); assert.ok(COURSES[id].arches.length); }
+});
+for (const id of ['coast', 'sunset', 'island', 'cliffs']) test(`${id}: there is a rail wherever there is sea, and the road stays dry above it`, () => {
   const track = buildTrack(id);
-  for (let s = 0; s <= track.length; s += 10) { assert.ok(track.roadY(s) > 4.5, `${s}: ${track.roadY(s)}`); assert.ok(track.landY(s, -8) <= track.roadY(s) + .1); assert.ok(track.landY(s, -400) < 0, `no sea at ${s}`); }
+  for (let s = 0; s <= track.length; s += 10) { assert.ok(track.roadY(s) > 4.5, `${s}: ${track.roadY(s)}`); if (id === 'coast') assert.ok(track.landY(s, -400) < 0, `no sea at ${s}`); for (const sd of [-1, 1]) if (track.landY(s, sd * 16) < track.roadY(s) - 6) assert.equal(track.edge(s, sd), 'rail', `nothing holds you at ${s}`); }
 });
 
 // ---------------------------------------------------------------- a road that really exists

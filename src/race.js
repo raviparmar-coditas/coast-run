@@ -14,7 +14,7 @@ const FIELD = [
   { pace: 1.11, bold: 1.03, line: 2.7, mean: .35 }, { pace: 1.20, bold: 1.07, line: 2.0, mean: .5 },
 ];
 // How a rival fights on this level (see fight.js). On Normal nothing is set: then the plain rules hold.
-export const ruled = level => { const id = levelId(level), { angry, tell, harm } = LEVELS[id]; return id === 'normal' ? {} : { angry, tell, harm }; };
+export const ruled = level => { const id = levelId(level), { angry, sting, tell, harm } = LEVELS[id]; return id === 'normal' ? {} : { angry, sting, tell, harm }; };
 export const DRAFT = { near: 1.2, far: 10, side: 1.0, fill: 1.3, boost: 1.7 };
 
 export function makeRivals(track, rand, level) {

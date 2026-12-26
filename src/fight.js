@@ -62,7 +62,7 @@ export const blocks = (b, side, late = 0) => !!b.who && b.swing > 0 && !b.free &
 // The two halves of a block: a's swing is thrown back, and b may hit at once.
 export function stagger(a, b) { a.swing = a.load = a.kick = a.temper = a.hits = a.streak = 0; a.open = BLOCK.open; a.tired = BLOCK.stun; a.jolt = 1; a.joltSide = -a.kickSide; a.v *= .95; a.foe = b; }
 export function parry(b, a) { b.tired = 0; b.free = b.landed = true; b.foe = a; if (b.hits) b.streak = COMBO.gap; trick(b, BLOCK.pts); }
-export function enrage(r, by) { const m = moveOf(by); r.enemy = by; r.grudge = Math.max(r.grudge, m.grudge); r.temper = Math.max(r.temper, m.temper); }
+export function enrage(r, by) { const m = moveOf(by); r.enemy = by; r.grudge = Math.max(r.grudge, m.grudge); r.temper = Math.max(r.temper, m.temper * (r.sting ?? 1)); }
 
 // A rival with a score to settle comes to ride at your side, matching your speed as the gap closes.
 // Takes what the autopilot would do and returns what they do instead.

@@ -195,10 +195,15 @@ const LEFT = [...NEAR, 270, 330, 420];
 // Height of the land as drawn. The mesh is coarse far from the road, so props must sit
 // on it rather than on the exact formula, or they float.
 function drawnPoint(track, s, d) {
-  const cols = d < 0 ? LEFT : NEAR, a = Math.abs(d), sg = Math.sign(d);
+  const cols = d < 0 || track.wide ? LEFT : NEAR, a = Math.abs(d), sg = Math.sign(d);
   let i = 0; while (i < cols.length - 2 && cols[i + 1] < a) i++;
   const t = (a - cols[i]) / (cols[i + 1] - cols[i]), p = track.point(s, sg * cols[i]), q = track.point(s, sg * cols[i + 1]);
   return p.map((v, k) => v + (q[k] - v) * t);
+}
+
+// Where a guardrail stands: wherever the land falls away. [from, to, side]
+function railsOf(track) {
+  const out = []; for (const sd of [-1, 1]) { let from = null; for (let s = 0; s <= track.length; s += 2) { const on = s < track.length && track.edge(s, sd) === 'rail'; if (on && from === null) from = s; if (!on && from !== null) { out.push([from, s, sd]); from = null; } } } return out;
 }
 
 function ribbon(track, cols, s0, s1, ds, y, extra) {
@@ -255,6 +260,9 @@ function landMaterial(noiseTex, id, rockOnly = false) {
         vec3 a = tri(.021, w), b = tri(.13, w), c = tri(.55, w);
         float steep = ${rockOnly ? '1.' : 'smoothstep(.80, .60, normalize(vN).y + (b.g - .5) * .35)'};
         float strata = sin(vP.y * 2.6 + a.b * 14. + b.g * 5.) * .5 + .5;
+        ${low ? `// high cliffs: broad beds of rock, and dark cracks and stains running down them. Thin layers only show close by
+        float thin = 1. - smoothstep(18., 60., length(vViewPosition)); float bed = sin(vP.y * .38 + a.b * 7. + a.r * 3.) * .5 + .5; strata = mix(smoothstep(.25, .75, bed), strata, thin * .5);
+        vec3 q = vec3(vP.x, vP.y * .13, vP.z); float crack = texture2D(nz, q.zy * .06).g * w.x + texture2D(nz, q.xy * .06).g * w.z + b.r * w.y; c.r = mix(c.r, smoothstep(.2, .7, crack), .55 * (1. - w.y));` : ''}
         vec3 rock = mix(${rockA}, ${rockB}, b.g * .55 + strata * .32 + a.b * .2) * (.62 + .75 * c.r);
         vec3 grass = mix(${grassA}, ${grassB}, b.g * .7 + a.b * .45) * (.6 + .8 * c.g);
         vec3 scrub = ${scrub} * (.6 + .9 * c.g);
@@ -297,9 +305,10 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   const verge = (s, d) => 1 - smooth(6.0, 7.6, Math.abs(d) + noise(s * .4, d) * .6);
   if (land) for (let s = 0; s < L; s += CH) {
     const e = Math.min(L, s + CH);
-    for (const cols of [LEFT.map(d => -d).reverse(), NEAR]) {
+    if (track.wide) land.side = THREE.DoubleSide;
+    for (const cols of [LEFT.map(d => -d).reverse(), track.wide ? LEFT : NEAR]) {
       const m = new THREE.Mesh(ribbon(track, cols, s, e, 2.5, track.landY, verge), land);
-      m.receiveShadow = true; m.castShadow = cols === NEAR; scene.add(m); if (cols !== NEAR) seaside.push(m);
+      m.receiveShadow = true; m.castShadow = cols === NEAR || track.wide; scene.add(m); if (cols !== NEAR) seaside.push(m);
     }
   }
 
@@ -399,7 +408,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   // guardrail
   const steel = new THREE.MeshStandardMaterial({ color: 0x9a9890, metalness: .75, roughness: .42, side: THREE.DoubleSide }); shaded(steel);
   const prof = [[0, .42], [-.05, .49], [0, .575], [-.05, .66], [0, .73]];
-  for (const [from, to, side] of track.real ? ['left', 'right'].flatMap(k => COURSES[track.id].line.rails[k].map(([a, b]) => [a, Math.min(b, L), k === 'left' ? -1 : 1])) : [[0, L, -1]]) {
+  for (const [from, to, side] of track.real ? ['left', 'right'].flatMap(k => COURSES[track.id].line.rails[k].map(([a, b]) => [a, Math.min(b, L), k === 'left' ? -1 : 1])) : track.wide ? railsOf(track) : [[0, L, -1]]) {
     const rows = Math.floor((to - from) / 2), rp = [], ri = [];
     for (let i = 0; i <= rows; i++) for (const [o, h] of prof) { const s = from + i * 2, [x, z] = track.plan(s, side < 0 ? -RAIL + o : BANK + .2 - o); rp.push(x, track.roadY(s) - .1 + h, z); }
     for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) { const a = i * 5 + j, b = a + 5; ri.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -442,10 +451,10 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
     b.castShadow = true; g.add(b); g.position.set(x, track.roadY(s), z); g.rotation.y = track.heading(s) + Math.PI; scene.add(g);
   }
 
-  const more = track.id === 'mountain' ? mountain({ scene, track, props, extra, scatter, lite }) : look.water ? shore({ scene, track, props, extra, scatter, look, leafy: leafMat.onBeforeCompile }) : null;
+  const more = track.id === 'mountain' ? mountain({ scene, track, props, extra, scatter, lite }) : look.water ? shore({ scene, track, props, extra, scatter, look, leafy: leafMat.onBeforeCompile, rock: () => landMaterial(nz, track.id, true), ribbon, courses: COURSES[track.id], dim: x => { outer.environmentIntensity = look.ambient * x; } }) : null;
 
-  world.update = (t, focus) => {
-    more?.(t, focus); wild?.update(focus);
+  world.update = (t, focus, s) => {
+    more?.(t, focus, s); wild?.update(focus);
     sky.position.copy(focus); sky.material.uniforms.time.value = t; seaTime.value = t; sea.position.set(focus.x, track.id === 'mountain' ? focus.y - 70 : 0, focus.z);      // on the mountain it is the top of the mist, far below
     const step = 92 / sun.shadow.mapSize.x * 8;                // move the shadow box in whole steps so edges do not crawl
     sun.target.position.set(Math.round(focus.x / step) * step, Math.round(focus.y / step) * step, Math.round(focus.z / step) * step);

@@ -385,7 +385,7 @@ function draw(dt) {
   punch = Math.max(0, punch - dt * 2.6);
   fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0) - punch * 13, punch ? 9 : 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
-  smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r); audio.update(q, mode !== 'ride'); soundtrack(idle);
+  smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r, q.s); audio.update(q, mode !== 'ride'); soundtrack(idle);
 
   $('mph').textContent = Math.round(q.v * MPH); $('time').textContent = clockText(q.time);
   $('score').textContent = Math.round(q.score).toLocaleString(); $('run').textContent = q.slideRun > 1 ? `${Math.round(q.slideRun)} m  +${Math.round(q.slidePts)}` : '';
