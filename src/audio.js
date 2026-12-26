@@ -1,6 +1,8 @@
-// Wind, wheels and slide noise, all made from filtered white noise.
-export function makeAudio() {
-  let ctx, wind, roll, skid, jet, master, muted = false;
+// Wind, wheels and slide noise, all made from filtered white noise. The songs are in music.js.
+import { makeMusic } from './music.js';
+
+export function makeAudio({ lite = false, music: wanted = true } = {}) {
+  let ctx, wind, roll, skid, jet, master, music, muted = false;
   const chain = (type, freq, q) => {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
     src.buffer = chain.buf; src.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
@@ -9,12 +11,16 @@ export function makeAudio() {
   return {
     start() {                                  // browsers only allow sound after a key press
       if (ctx) { if (ctx.state !== 'running') ctx.resume(); return; }   // phones suspend sound when you switch app
-      ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = muted ? 0 : .6; master.connect(ctx.destination);
+      ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = muted ? 0 : .6; const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -5; limit.knee.value = 4; limit.ratio.value = 14; limit.attack.value = .002; limit.release.value = .12; master.connect(limit).connect(ctx.destination);   // when everything happens at once, nothing distorts
       const b = chain.buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       wind = chain('bandpass', 500, .6); roll = chain('lowpass', 180, .8); skid = chain('bandpass', 1700, 2.2); jet = chain('bandpass', 620, .5);
+      music = makeMusic(ctx, master, { lite }); music.turn(wanted);
     },
     toggle() { muted = !muted; if (ctx) master.gain.setTargetAtTime(muted ? 0 : .6, ctx.currentTime, .03); return muted; },
+    // Which song, how exciting (0..1), how clear (0: from another room), how loud. Call every frame.
+    song(name, exciting, clear, loud) { if (!music || ctx.state !== 'running') return; music.play(name); music.mood(exciting, clear); music.level(loud); music.ahead(); },
+    toggleMusic() { wanted = !wanted; music?.turn(wanted); return wanted; },
     update(q, paused) {
       if (!ctx) return;
       const t = ctx.currentTime, v = paused ? 0 : q.v / 26, set = (p, x) => p.setTargetAtTime(x, t, .06);

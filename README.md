@@ -17,7 +17,7 @@ Pick one of six riders and one of three roads (Coast, Mountains, Tuna Canyon). E
 | Space | slide: turns much tighter, burns speed, scores |
 | F | swing your weapon at the rider beside you, left or right |
 | E | boost: two seconds of hard push, one from the tank |
-| R / P / M / G | restart / pause / sound / ghost |
+| R / P / M / N / G | restart / pause / all sound / music / ghost |
 
 Tucking is fastest but turns worst, so stand up or slide for the marked bends. 
 
@@ -58,6 +58,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
 - `src/tuna.js` and `assets/land/`: Tuna Canyon Road in California, a road that really exists: its line, heights, air photo and scanned ground. `tools/bake_road.py` makes them. `src/land.js` cuts the road into the real hills and places the plants; `src/canyon.js` draws them.
 - `src/cast.js`: the six riders as data (colour, move, weapon, boost). `src/rider.js`: poses one from the ride state (`POSES`). `src/anime.js`: how they are lit. `src/show.js`: everyone's opening on the first screen, as key poses. `src/weapons.js`: the weapons' shapes, how they are held and swung. `src/effects.js`: boosts and the sparks of a hit. `src/picker.js`: the rider and road tiles.
+- `src/music.js`: the songs as notes (`SONGS`: first screen, each road, finish) and the instruments that play them live. `src/audio.js`: every other sound. `soundtrack()` in `src/main.js` picks the song and how exciting it is.
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
   `blender -b --factory-startup --python blender/build_assets.py -- board assets` (or wagon, oaks, rocks)
@@ -71,6 +72,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `node --test test/combat.test.mjs`: blocks, combos and finishers, alone and with friends
 - `node --test test/weapons.test.mjs`: weapon rules, and whole races with them on both roads
 - `node --test test/cast.test.mjs test/show.test.mjs test/courses.test.mjs`: riders, their openings, and roads
+- `node --test test/music.test.mjs test/page.test.mjs`: every note in key and in tune; the page's parts
 - `node --test test/server.test.mjs`: what the lab's server hands out
 - `node --test test/boost.test.mjs`: booster rules, and how much it helps over ten races
 - `node --test test/solo.test.mjs`: solo races play out exactly as recorded

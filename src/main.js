@@ -69,7 +69,10 @@ const ghostBody = makeRider(models, { ghost: true }); scene.add(ghostBody.root);
 const warning = makeWarning(); scene.add(warning); let honked = null;
 const canMeshes = placeCans().map(() => makeCan()); for (const m of canMeshes) scene.add(m);
 const effects = makeEffects(scene, LITE);
-const audio = makeAudio();
+const audio = makeAudio({ lite: LITE, music: store.get('coast-run-music') !== false });
+for (const e of ['click', 'keydown']) addEventListener(e, () => audio.start(), true);       // browsers allow sound only after you touch something
+const musicSwitch = () => { const on = audio.toggleMusic(); store.set('coast-run-music', on); $('bmusic').textContent = `Music: ${on ? 'on' : 'off'}`; return on; };
+if (store.get('coast-run-music') === false) $('bmusic').textContent = 'Music: off';
 
 // ---------------------------------------------------------------- picture: glow, speed blur, tone
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4 }));
@@ -123,6 +126,7 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   if (k in taps) taps[k] = .2;
   audio.start(); if (k) touch.hide();
+  if (e.code === 'KeyN' && !e.repeat) say(musicSwitch() ? 'Music on' : 'Music off');
   if (e.code === 'KeyM') say(audio.toggle() ? 'Sound off' : 'Sound on');
   else if (e.code === 'KeyG') toggleGhost();
   else if (e.code === 'KeyR') restart();
@@ -151,6 +155,7 @@ $('menu').addEventListener('click', e => {      // buttons on the pause screen, 
   if (b.id === 'bleave') { net.leave(); solo(); }
   if (b.id === 'bresume') pause(false);
   if (b.id === 'brestart') restart();
+  if (b.id === 'bmusic') musicSwitch();
   if (b.id === 'bsound') b.textContent = audio.toggle() ? 'Sound: off' : 'Sound: on';
   if (b.id === 'bghost') { toggleGhost(); b.textContent = ghostOn ? 'Ghost: on' : 'Ghost: off'; }
 });
@@ -319,6 +324,13 @@ function show(b, r, x, dt) {
   if (r.jolt > .7 && !(b.hurt > .7)) effects.hit(b, r.foe?.who ?? 'riko', r.v, r.joltSide);
   b.out = r.kick; b.hurt = r.jolt;
 }
+// The song that fits the moment, and how it should sound right now.
+function soundtrack(idle) {
+  const near = q.foe && !q.foe.crashed && Math.abs(q.foe.s - q.s) < 8 && (q.sore || q.foe.sore || q.streak), over = mode === 'done';
+  audio.song(idle ? 'title' : over ? 'finish' : track.id, idle ? .5 : over ? .6 : clamp(.10 + q.v / 26 * .45 + (q.nitro > 0 ? .3 : 0) + (near ? .3 : 0) + (q.s > track.finish - 350 ? .2 : 0), 0, 1),
+    mode === 'paused' || menu ? .25 : mode === 'ride' && q.crashed > 0 ? .3 : pace < .6 ? .45 : idle ? .93 : 1, mode === 'paused' ? .3 : idle || over ? .95 : .62);
+}
+let pace = 1;                                  // how fast time runs: below 1 in slow motion
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;                   // asked for less movement: everyone just stands in their pose
 let combo = 0, staged = null, since = 0, snap = true, camYaw = 0, fov = 62; const G = {};
@@ -371,7 +383,7 @@ function draw(dt) {
   punch = Math.max(0, punch - dt * 2.6);
   fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0) - punch * 13, punch ? 9 : 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
-  smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r); audio.update(q, mode !== 'ride');
+  smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r); audio.update(q, mode !== 'ride'); soundtrack(idle);
 
   $('mph').textContent = Math.round(q.v * MPH); $('time').textContent = clockText(q.time);
   $('score').textContent = Math.round(q.score).toLocaleString(); $('run').textContent = q.slideRun > 1 ? `${Math.round(q.slideRun)} m  +${Math.round(q.slidePts)}` : '';
@@ -382,7 +394,7 @@ function draw(dt) {
   const foe = q.foe, fight = foe && !q.finished && (q.balance < 1 || foe.balance < 1 || foe.crashed > 0) && Math.abs(foe.s - q.s) < 40;
   $('fight').style.opacity = fight ? 1 : 0;
   if (fight) { $('foe').textContent = foe.name; for (const [id, r] of [['mybal', q], ['foebal', foe]]) { const left = r.crashed ? 0 : r.balance; $(id).style.transform = `scaleX(${left})`; $(id).classList.toggle('low', left <= F.hurt); } }
-  if (q.hits !== combo) { combo = q.hits; [...$('combo').children].forEach((o, i) => o.classList.toggle('on', i < combo)); }
+  if (q.hits !== combo) { combo = q.hits; [...$('hits').children].forEach((o, i) => o.classList.toggle('on', i < combo)); }
   const split = !shared && ghost && ghostOn && !q.finished ? q.time - ghostTime(ghost, q.s) : null; $('split').textContent = split === null ? '' : `${split < 0 ? '−' : '+'}${Math.abs(split).toFixed(1)} ghost`; $('split').className = split < 0 ? 'up' : 'down';
   if ((msgLeft -= dt) <= 0) $('msg').classList.remove('on');
   drawMap(); composer.render(dt);
@@ -416,7 +428,7 @@ function tune(real) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const t = time(now), real = t.real, dt = t.dt * (shared || CALM || mode !== 'ride' ? 1 : slow.next(real)); clock += dt;   // friends share one clock, so no slow motion there
+  const t = time(now), real = t.real, dt = t.dt * (pace = shared || CALM || mode !== 'ride' ? 1 : slow.next(real)); clock += dt;   // friends share one clock, so no slow motion there
   net.frame(shared ? q : null, dt);
   if (shared) {
     rivals = net.views; for (const e of net.news(q)) onEvent(e);
