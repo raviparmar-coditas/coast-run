@@ -8,6 +8,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { clamp, damp, lerp } from './track.js';
 import { CAST } from './cast.js';
 import { surface } from './cloth.js';
+import { anime } from './anime.js';
 import { arm } from './weapons.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0);
@@ -44,10 +45,10 @@ const POSES = {
 };
 const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? mix(a[k], b[k], t) : lerp(a[k], b[k], t)]));
 
-// castSource: every part of every rider on one skeleton. look: { who, kit: accent colour,
+// models: 'cast' has every part of the older riders on one skeleton; a rider with 'model' has a file of their own. look: { who, kit: accent colour,
 // colours: { wheel, … } by material, ghost: true }
-export function makeRider(castSource, boardSource, look = {}) {
-  const who = CAST[look.who ?? 'riko'], riderModel = clone(castSource), boardModel = boardSource.clone(true);   // the originals stay in their rest pose
+export function makeRider(models, look = {}) {
+  const who = CAST[look.who ?? 'riko'], riderModel = clone(models[who.model ?? 'cast']), boardModel = models.board.clone(true);   // the originals stay in their rest pose
   const every = new Set(Object.values(CAST).flatMap(c => c.parts)), spare = [];
   riderModel.traverse(o => { if (every.has(o.name) && !who.parts.includes(o.name)) spare.push(o); }); for (const o of spare) o.removeFromParent();
   const root = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
@@ -61,11 +62,12 @@ export function makeRider(castSource, boardSource, look = {}) {
     const name = o.material.name, col = look.colours?.[name] ?? who.colours?.[name], fresh = !paint[name]; o.material = paint[name] ??= o.material.clone(); if (!fresh) return;
     if (name === 'kit') o.material.color.set(look.kit ?? who.own); else if (col !== undefined) o.material.color.set(col);
     if (GLOWS[name]) { o.material.emissive.set(o.material.color); o.material.emissiveIntensity = GLOWS[name]; }
+    if (name.startsWith('anime')) { anime(o.material, look.kit ?? who.own); return; }
     if (TWO_SIDED.has(name) || (name === 'kit' && who.flow === 'scarf')) o.material.side = THREE.DoubleSide;
     surface(o.material, who.accent);
   });
 
-  const GRIP = V(-.058, -.098, 0), palm = [V(.058, -.098, 0), GRIP], thumb = V(0, 0, 1);   // where a weapon lies in each hand, in the rest pose
+  const palm = SIDES.map((k, i) => riderModel.getObjectByName('grip' + k)?.position.clone() ?? V(i ? -.058 : .058, -.098, 0)), thumb = V(0, 0, 1);   // where a weapon lies in each hand, in the rest pose
   const bones = {}, rest = {}; body.updateMatrixWorld(true);
   riderModel.traverse(o => { if (o.isBone) bones[o.name] = o; });
   for (const [n, b] of Object.entries(bones)) rest[n] = { q: b.getWorldQuaternion(Q()), p: b.getWorldPosition(V()) };

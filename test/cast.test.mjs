@@ -23,3 +23,12 @@ test('the model file has every part and every bone they need, and stays small en
   for (const b of ['hips', 'chest', 'scarf3', 'pony3']) assert.ok(nodes.has(b), b);
   assert.ok(bytes.length < 3.4e6, `${bytes.length} bytes`); assert.ok(!existsSync(new URL('../assets/rider.glb', import.meta.url)), 'the old rider file is no longer used');
 });
+test('a rider with a file of their own has every bone the game poses, a grip in each hand, and a small file', () => {
+  const own = Object.entries(CAST).filter(([, c]) => c.model); assert.deepEqual(own.map(([w]) => w), ['ren']);
+  for (const [who, c] of own) {
+    const bytes = readFileSync(new URL(`../assets/${c.model}.glb`, import.meta.url)), json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString()), nodes = new Set(json.nodes.map(n => n.name));
+    const need = ['hips', 'spine', 'chest', 'neck', 'head', ...['upperarm', 'forearm', 'hand', 'thigh', 'shin', 'foot', 'grip'].flatMap(b => [b + 'L', b + 'R']), ...(c.flow ? [1, 2, 3].map(i => c.flow + i) : []), who + '_body', who + '_bits'];
+    for (const n of need) assert.ok(nodes.has(n), `${who}: ${n}`); assert.ok(bytes.length < 9e5, `${bytes.length} bytes`);
+    const tris = json.meshes.flatMap(m => m.primitives).reduce((n, p) => n + json.accessors[p.indices].count / 3, 0); assert.ok(tris < 22000, `${tris} triangles`);
+  }
+});

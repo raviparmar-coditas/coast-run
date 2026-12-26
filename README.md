@@ -60,6 +60,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
   `blender -b --factory-startup --python blender/build_assets.py -- board assets` (or wagon, oaks, rocks)
 - `blender/build_cast.py -- cast assets`: the riders, all on one skeleton in `assets/cast.glb`; `blender/details.py` adds their laces, straps and faces. `blender/build_scenery.py -- pines assets`: the pines.
+- `tools/bake_rider.py ren <file.vrm> assets`: turns a character made in VRoid Studio into a rider with a file of their own (`assets/ren.glb`): our bones, closed fists, repainted clothes, one picture. `src/anime.js` is how they are lit. It refuses files whose own licence is not CC0.
 
 ## Checks
 
@@ -76,4 +77,4 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot
 
-Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are generated here, except what Tuna Canyon uses: the road line is © OpenStreetMap contributors (ODbL, so `src/tuna.js` is too), heights and air photos are from the USGS (public domain) with AWS Terrain Tiles filling gaps, and the scanned asphalt, rock and soil are from Poly Haven (CC0). The title screen credits them.
+Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are generated here, except Ren's body, hair and face (from "HairSample_Male", a VRoid Studio sample marked CC0 in the file, via github.com/madjin/vrm-samples) and what Tuna Canyon uses: the road line is © OpenStreetMap contributors (ODbL, so `src/tuna.js` is too), heights and air photos are from the USGS (public domain) with AWS Terrain Tiles filling gaps, and the scanned asphalt, rock and soil are from Poly Haven (CC0). The title screen credits them.

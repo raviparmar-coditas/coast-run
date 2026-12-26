@@ -35,7 +35,7 @@ let ratio = Math.min(devicePixelRatio, 1.5);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .1, 6000);
 const load = n => new GLTFLoader().loadAsync(`assets/${n}.glb`).then(g => g.scene);
-const names = ['cast', 'board', 'wagon', 'oaks', 'rocks'];
+const names = ['cast', 'ren', 'board', 'wagon', 'oaks', 'rocks'];
 const models = Object.fromEntries((await Promise.all(names.map(load))).map((m, i) => [names[i], m]));
 
 performance.mark('models');
@@ -57,14 +57,14 @@ const WHEELS = [0x1a8f7a, 0xe8a33a, 0xe9e5da, 0xd63f6a, 0x3a7ad0, 0xc9472b];    
 const wardrobe = new Map();
 function bodyFor(kit, who, own) {
   const key = `${kit}/${who}/${own}`; if (wardrobe.has(key)) return wardrobe.get(key);
-  const b = makeRider(models.cast, models.board, { who, kit: own ? undefined : COLOURS[kit], colours: { wheel: WHEELS[kit] } });
+  const b = makeRider(models, { who, kit: own ? undefined : COLOURS[kit], colours: { wheel: WHEELS[kit] } });
   b.flame = flameFor(who); b.board.add(b.flame.root); b.root.visible = false; scene.add(b.root); wardrobe.set(key, b); return b;
 }
 let bodies = [], rider = null;                 // by kit
 function dress(list, own) {                    // list: [{ kit, who }]. Everyone in this race gets their body
   for (const b of Object.values(bodies)) b.root.visible = false; bodies = []; for (const r of list) bodies[r.kit] = bodyFor(r.kit, r.who, own);
 }
-const ghostBody = makeRider(models.cast, models.board, { ghost: true }); scene.add(ghostBody.root); ghostBody.root.visible = false;
+const ghostBody = makeRider(models, { ghost: true }); scene.add(ghostBody.root); ghostBody.root.visible = false;
 const warning = makeWarning(); scene.add(warning); let honked = null;
 const canMeshes = placeCans().map(() => makeCan()); for (const m of canMeshes) scene.add(m);
 const effects = makeEffects(scene, LITE);
