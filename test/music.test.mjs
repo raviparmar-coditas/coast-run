@@ -25,6 +25,12 @@ test('the roads have racing music: fast, and carried by the bass', () => {
     assert.ok(bars >= 28, `${id}: bass in ${bars} of 32 bars`); assert.ok(kicks / 32 >= 1.7, `${id}: ${kicks} kicks`); assert.ok(notes / bars >= 3 && loudest >= 5, `${id}: ${notes / bars} bass notes a bar`);
   }
 });
+test('the finish sounds like winning: bass and brass from the first beat, and a tune that rises to its end', () => {
+  const s = SONGS.finish, first = notesAt(s, 0, .6).map(x => x[0]); for (const name of ['brass', 'kick', 'crash']) assert.ok(first.includes(name), name); assert.ok(first.some(n => BASS.includes(n)));
+  assert.notDeepEqual(s.lead, SONGS.title.lead); assert.notDeepEqual(s.chords, SONGS.title.chords); let bars = 0, tune = 0;
+  for (let bar = 0; bar < 32; bar++) { const all = Array.from({ length: 16 }, (_, i) => notesAt(s, bar * 16 + i, .6)).flat().map(x => x[0]); if (all.some(n => BASS.includes(n))) bars++; if (all.includes('brass')) tune++; }
+  assert.ok(bars >= 28 && tune >= 24, `${bars} bars of bass, ${tune} of tune`); assert.ok(Math.max(...s.lead[7].map(x => x[1])) > Math.max(...s.lead[0].map(x => x[1])));
+});
 test('no two roads sound alike', () => { const all = Object.keys(COURSES).map(id => SONGS[id]); for (const what of ['bpm', 'arp', 'lead', 'bass']) assert.equal(new Set(all.map(s => JSON.stringify(s[what]))).size, all.length, what); });
 test('the plucked strings are in tune, and fade away', () => {
   for (const rate of [44100, 48000]) for (const f of [98, 220, 440, 880]) for (const short of [false, true]) {

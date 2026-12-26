@@ -1,7 +1,7 @@
 // The music, written as notes and played live: no recordings. A theme for the first screen, a race track for each road, all of them
 // carried by the bass, and one song for the finish. It follows the ride: more drums and a wider open bass when it gets exciting, muffled when you fall or pause.
 //
-// A song is eight bars of chords that go round, in four passes that differ (form): calm has no tune, break lets go and builds up again, drop is all bass.
+// A song is eight bars of chords that go round, in four passes that differ (form): calm has no tune, break lets go and builds up again, drop is all bass (an anthem keeps its tune there). cheer: a fanfare in place of the first bar's tune.
 // Notes are MIDI numbers (60 is middle C), time inside a bar is counted in sixteenths. chords: [bass note, [the chord]]. lead: per bar [when, note, how long].
 // drums, stab: X hard, x normal, o soft. arp: which note of the chord on each sixteenth. bass, and riff in the drop: [when, how long, octaves up].
 // The bass plays the last two sixteenths of a bar on the next bar's note already: that is what pushes it forward.
@@ -41,8 +41,12 @@ export const SONGS = {
     lead: [[[0, 64, 2], [2, 67, 2], [4, 69, 3], [7, 67, 1], [8, 64, 2], [10, 62, 2], [12, 64, 4]], [[0, 64, 2], [2, 67, 2], [4, 69, 4], [8, 71, 3], [11, 69, 1], [12, 67, 4]], [[0, 71, 4], [4, 74, 4], [8, 71, 2], [10, 69, 2], [12, 67, 4]], [[0, 69, 3], [3, 73, 3], [6, 76, 2], [8, 73, 4], [12, 69, 4]],
       [[0, 76, 4], [4, 74, 2], [6, 71, 2], [8, 67, 4], [12, 71, 4]], [[0, 69, 6], [6, 66, 2], [8, 62, 4], [12, 69, 4]], [[0, 67, 4], [4, 72, 4], [8, 76, 6], [14, 74, 2]], [[0, 74, 8], [8, 78, 4], [12, 74, 4]]],
     bass: run('0.0.0.010.0.0.01'), riff: run('00.00.1.00.00.10'), stab: 'X.....x.X.......', drums: { kick: 'X.....x.X.x.....', snare: '....X.......X...', hat: 'x.xox.xox.xox.xo' }, form: RACE },
-  finish: { key: [2, 4, 6, 7, 9, 11, 1], bpm: 120, swing: 0, loud: 1, chords: ROYAL, lead: DAWN, voice: 'bell', pluck: 'bright', arp: '0.2.1.3.2.3.1.2.', bass: [[0, 2, 0], [3, 2, 0], [6, 2, 1], [8, 2, 0], [11, 2, 0], [14, 2, 0]], bassist: 'reese', riff: run('0.0010.00.0010.0'), stab: 'x.....x...x.....', cheer: [[0, 62], [2, 66], [4, 69], [6, 74], [10, 73], [12, 74]],
-    drums: { kick: 'X...X...X...X...', clap: '....x.......x...', hat: 'o.x.o.x.o.x.o.x.' }, form: ['lead', 'break', 'drop', 'calm'] },
+  finish: { key: [2, 4, 6, 7, 9, 11, 1, 10, 5, 0], bpm: 128, swing: 0, loud: 1, voice: 'brass', pluck: 'bright', arp: '0213213202132132', bassist: 'drive', anthem: true,      // you made it: brass over a galloping bass. The last two bars climb home by whole steps
+    chords: [[38, [57, 62, 66, 69]], [45, [57, 61, 64, 69]], [47, [59, 62, 66, 71]], [43, [59, 62, 67, 71]], [38, [57, 62, 66, 69]], [45, [57, 61, 64, 69]], [46, [58, 62, 65, 70]], [48, [60, 64, 67, 72]]],
+    lead: [[[0, 74, 3], [3, 74, 1], [4, 74, 2], [6, 78, 2], [8, 81, 6], [14, 78, 2]], [[0, 76, 3], [3, 76, 1], [4, 76, 2], [6, 81, 2], [8, 85, 4], [12, 81, 4]], [[0, 83, 6], [6, 81, 2], [8, 78, 4], [12, 74, 4]], [[0, 79, 4], [4, 78, 2], [6, 76, 2], [8, 74, 6], [14, 76, 2]],
+      [[0, 78, 3], [3, 78, 1], [4, 78, 2], [6, 81, 2], [8, 86, 6], [14, 85, 2]], [[0, 83, 2], [2, 81, 2], [4, 76, 4], [8, 81, 8]], [[0, 82, 4], [4, 77, 2], [6, 82, 2], [8, 86, 8]], [[0, 84, 4], [4, 79, 2], [6, 84, 2], [8, 88, 8]]],
+    bass: run('0.000.010.000.01'), riff: run('0.0010.00.0010.1'), stab: 'X..x..x...x.....', cheer: [[0, 69], [2, 69], [3, 69], [4, 74], [8, 78], [10, 76], [12, 81]],
+    drums: { kick: 'X...X...X...X...', snare: '....X.......X..o', clap: '....x.......x...', hat: 'o.x.o.x.o.x.o.x.' }, form: ['lead', 'drop', 'break', 'drop'] },
 };
 const GRIT = Float32Array.from({ length: 1024 }, (_, i) => Math.tanh((i / 512 - 1) * 2.7) * .64);                 // warms the bass up: small speakers cannot play its deepest notes, but they can play these
 const HIT = { X: 1, x: .7, o: .35 }, hz = n => 440 * 2 ** ((n - 69) / 12);
@@ -51,7 +55,7 @@ export const PASS = 128;                               // sixteenths in one pass
 // What sounds on sixteenth k of a song: [instrument, note, length in sixteenths, how hard]. exciting: 0..1
 export function notesAt(song, k, exciting = .5) {
   const out = [], bar = Math.floor(k / 16) % 8, at = k % 16, part = song.form[Math.floor(k / PASS) % 4], first = k < 16, [low, chord] = song.chords[bar], alive = 1 - (k * 7919 % 13) / 80;   // nobody plays every note equally hard
-  if (first && song.cheer) for (const [when, n] of song.cheer) if (when === at) out.push(['bell', n, 4, 1], ['guitar', n, 4, .6]);
+  if (first && song.cheer) for (const [when, n] of song.cheer) if (when === at) out.push(['brass', n, 4, 1], ['bell', n, 4, .6]);
   const drop = part === 'drop', build = part === 'break' && bar > 3;
   if (at === 0) for (const n of drop ? chord.slice(1, 3) : chord) out.push(['pad', n, 16, part === 'break' ? 1 : .8]);
   const a = song.arp[at]; if (a !== '.' && !(first && song.cheer)) out.push([song.pluck, chord[+a] + (part === 'break' ? 12 : 0), 2, (part === 'break' ? .8 : .55) * alive]);
@@ -59,7 +63,7 @@ export function notesAt(song, k, exciting = .5) {
   if (drop && HIT[song.stab[at]]) for (const n of chord.slice(1)) out.push(['stab', n, 2, HIT[song.stab[at]]]);
   if (at === 0 && bar === 0 && (drop || part === 'lead')) out.push(['crash', 0, 16, drop ? 1 : .6]);
   if (part === 'break' && bar === 6 && at === 0) out.push(['rise', 0, 32, 1]);                // the breath before the drop
-  if (part === 'lead' && !(first && song.cheer)) for (const [when, n, long] of song.lead[bar]) if (when === at) out.push([song.voice, n, long, alive]);
+  if ((part === 'lead' || (drop && song.anthem)) && !(first && song.cheer)) for (const [when, n, long] of song.lead[bar]) if (when === at) out.push([song.voice, n, long, alive]);
   if (part === 'break' && at % 8 === 0) out.push(['flute', chord[at ? 2 : 3] + 12, 8, .6]);
   const quiet = part === 'break' && bar < 4, fill = bar === 7 && at >= 12;
   for (const [name, line] of Object.entries(song.drums)) {
@@ -114,6 +118,7 @@ export function makeMusic(ctx, out, { lite = false } = {}) {
     koto(t, n, s, v, b) { I.string('koto', t, n, s * 1.6, .72 * v, [b.dry, b.send]); if (s > .5) I.string('koto', t + .045, n - 12, s, .12 * v, [b.dry]); },
     twang(t, n, s, v, b) { I.string('guitar', t, n - 12, s * 1.1, .20 * v, [b.bite]); I.string('guitar', t + .008, n, s, .24 * v, [b.dry]); },
     saw(t, n, s, v, b) { const f = node('BiquadFilter', { type: 'lowpass', frequency: 3400, Q: .6 }), g = env(t, .012, .075 * v, s * .8, .22); f.connect(g).connect(b.dry); g.connect(b.send); for (const d of lite ? [0] : [-9, 9]) osc('sawtooth', hz(n), t, t + s + .3, f, d); },
+    brass(t, n, s, v, b) { const f = node('BiquadFilter', { type: 'lowpass', Q: 1 }), g = env(t, .018, .085 * v, s * .82, .14); f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(4600, t + .06); f.frequency.exponentialRampToValueAtTime(2200, t + .06 + s); f.connect(g).connect(b.dry); g.connect(b.send); for (const d of lite ? [0] : [-8, 7]) osc('sawtooth', hz(n), t, t + s + .2, f, d); osc('sawtooth', hz(n - 12), t, t + s + .2, f, 3); },
     steel(t, n, s, v, b) { const g = env(t, .003, .20 * v, .02, .42); g.connect(b.dry); g.connect(b.send); osc('sine', hz(n), t, t + .5, g); const h = env(t, .002, .075 * v, .01, .20); h.connect(b.dry); osc('sine', hz(n) * 2.01, t, t + .25, h); osc('sine', hz(n) * 3.98, t, t + .25, h); },
     whistle(t, n, s, v, b) { I.flute(t, n, s, v * 1.25, b); const g = env(t, .02, .028 * v, s * .7, .12); g.connect(b.dry); osc('triangle', hz(n) * 2, t, t + s + .2, g); },
     cow(t, n, s, v, b) { const f = node('BiquadFilter', { type: 'bandpass', frequency: hz(n) * 2.4, Q: 1.4 }), g = env(t, .002, .20 * v, .015, .24); f.connect(g).connect(b.dry); g.connect(b.send); osc('square', hz(n), t, t + .3, f); osc('square', hz(n) * 1.483, t, t + .3, f); },
