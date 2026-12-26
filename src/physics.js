@@ -156,6 +156,13 @@ export function knock(q, into) {
 
 // Cars drive themselves. Oncoming traffic keeps to the left lane, slow cars to ours.
 // q leads the race; last is the rider furthest back (solo: also you).
+// The car you will run into within three seconds if nobody steers, or null.
+export function carAhead(q, cars) {
+  let first = null, soon = 3;
+  for (const c of cars) { const gap = c.s - q.s, t = gap / (q.v - c.v); if (gap > 0 && t > 0 && t < soon && Math.abs(c.d - q.d) < 1.75) { first = c; soon = t; } }
+  return first;
+}
+
 export function stepTraffic(cars, q, dt, track, rand, last = q) {
   for (const c of cars) c.s += c.v * dt;
   for (let i = cars.length - 1; i >= 0; i--) if (cars[i].s < last.s - 40 || cars[i].s > q.s + 420) cars.splice(i, 1);

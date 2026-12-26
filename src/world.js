@@ -1,14 +1,18 @@
 // Everything you see except the rider: sky, sea, land, road, plants, signs, cars.
 import * as THREE from 'three';
-import { ASPHALT, LANE, RAIL, mulberry, noise, smooth } from './track.js';
+import { ASPHALT, LANE, RAIL, BANK, mulberry, noise, smooth } from './track.js';
+import { COURSES } from './courses.js';
 import { mountain } from './scenery.js';
+import { canyon, wetRoad, inShade, AIR } from './canyon.js';
 
 // How each road looks. sun: where the light comes from. sky: which sky is painted. ambient: light from everywhere.
 // land: the ground's colours. extra: a second model file with what stands beside this road.
 const vec = (x, y, z) => new THREE.Vector3(x, y, z).normalize(), rgb = (r, g, b) => new THREE.Color(r, g, b);
+const from = (compass, height) => { const a = compass * Math.PI / 180, e = height * Math.PI / 180; return vec(-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); };
 export const LOOKS = {
   coast: { sun: vec(.50, .30, .81), light: 0xffd9a6, power: 4.4, haze: rgb(.46, .49, .51), fog: .00075, ambient: .62, exposure: .82, bloom: .22, sky: 0, ground: 0x6b5638, sea: 0x0c2f40 },
   mountain: { sun: vec(-.62, .24, .60), light: 0xffb98a, power: 3.3, haze: rgb(.56, .47, .50), fog: .0062, ambient: .80, exposure: .86, bloom: .24, sky: 1, ground: 0x4c4a45, sea: 0x8f8088, extra: 'pines' },
+  tuna: { sun: from(...COURSES.tuna.line.sun), light: 0xfff0d8, power: 4.6, haze: rgb(.50, .58, .66), fog: .00016, ambient: .72, exposure: .78, bloom: .18, sky: 2, ground: 0x4a4634, sea: 0x0a3346, far: 16000 },
 };
 
 // ---------------------------------------------------------------- textures drawn on canvas
@@ -122,6 +126,7 @@ function makeSky(look) {
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
+      ${AIR}
       float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+17.; a*=.5; } return s; }
       void main(){
         vec3 d = normalize(v); float y = max(d.y, 0.), c = max(dot(d, sun), 0.);
@@ -137,6 +142,12 @@ function makeSky(look) {
           col = mix(col, cl, cover * .88); disc *= 1. - cover * .75;
         }
         gl_FragColor = vec4(col + vec3(26.,20.,12.) * disc, 1.);
+        #elif SKY == 2                                                     // a clear morning, haze over the sea, thin high cloud
+        vec3 col = mix(air(d, sun, haze), vec3(.085,.215,.50), 1. - exp(-y * 3.4)); col += vec3(1.,.86,.66) * (pow(c, 14.) * .14 + pow(c, 220.) * .9);
+        float cover = 0.;
+        if (d.y > .02) { vec2 p = d.xz / (d.y + .10) * .8 + time * .003; float f = fbm(p * vec2(.6, 2.1) + fbm(p * 2.) * .7); cover = smoothstep(.46, .92, f) * smoothstep(.02, .22, d.y); }
+        col = mix(col, vec3(.86,.89,.93) + vec3(.5,.4,.25) * pow(c, 6.), cover * .62);
+        gl_FragColor = vec4(col + vec3(40.,35.,27.) * smoothstep(.99930, .9996, c), 1.);
         #else                                                              // dawn over ridge after ridge of mountains
         vec3 col = mix(vec3(.93,.62,.50), vec3(.26,.34,.56), 1. - exp(-y * 3.2)); col = mix(haze * 1.12, col, smoothstep(0., .20, d.y));
         col += vec3(1.,.55,.30) * (pow(c, 5.) * .30 + pow(c, 50.) * .8);
@@ -258,9 +269,9 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   scene.add(sun, sun.target);
 
   // land, cut into chunks so what is behind you is skipped
-  const land = landMaterial(nz, track.id), CH = 160;
+  const land = track.real ? null : landMaterial(nz, track.id), CH = 160;
   const verge = (s, d) => 1 - smooth(6.0, 7.6, Math.abs(d) + noise(s * .4, d) * .6);
-  for (let s = 0; s < L; s += CH) {
+  if (land) for (let s = 0; s < L; s += CH) {
     const e = Math.min(L, s + CH);
     for (const cols of [LEFT.map(d => -d).reverse(), NEAR]) {
       const m = new THREE.Mesh(ribbon(track, cols, s, e, 2.5, track.landY, verge), land);
@@ -270,8 +281,9 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
 
   // road
   const roadMat = new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: .74, envMapIntensity: .8 });
+  roadMat.customProgramCacheKey = () => 'road' + (track.real && track.id);
   roadMat.onBeforeCompile = sh => {
-    sh.uniforms.nz = { value: nz };
+    sh.uniforms.nz = { value: nz }; if (track.real) wetRoad(sh, track.land, extra.maps, look);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D nz; ${BUMP}`)
       .replace('#include <roughnessmap_fragment>', `float grit = texture2D(nz, vMapUv * vec2(4., 8.)).r;
         float roughnessFactor = roughness * (.72 + .5 * grit);
@@ -286,7 +298,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
 
   // sea
   const seaN = nz.clone(); seaN.needsUpdate = true;
-  const sea = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: look.sea, roughness: .24, metalness: 0, envMapIntensity: 1.1 }));
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(track.real ? 60000 : 9000, track.real ? 60000 : 9000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: look.sea, roughness: .24, metalness: 0, envMapIntensity: 1.1 }));
   const seaTime = { value: 0 };
   sea.material.onBeforeCompile = sh => {
     sh.uniforms.nz = { value: seaN }; sh.uniforms.time = seaTime;
@@ -297,7 +309,12 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
         float e = 1.5, w0 = wave(vP.xz), amp = 3.2 / (1. + length(vViewPosition) * .0022);
         vec3 wn = normalize(vec3((w0 - wave(vP.xz + vec2(e,0.))) * amp, 1., (w0 - wave(vP.xz + vec2(0.,e))) * amp));
         normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
+    if (track.real) {                          // open water to the horizon, where it takes the colour of the sky
+      Object.assign(sh.uniforms, { sunDir: { value: look.sun }, hazeCol: { value: look.haze } }); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 sunDir, hazeCol; ${AIR}`)
+        .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, air(vP - cameraPosition, sunDir, hazeCol), smoothstep(200., 12000., vFogDepth) * .97);');
+    }
   };
+  sea.material.customProgramCacheKey = () => 'sea' + track.real;
   scene.add(sea);
 
   // helpers for scattered things, grouped by stretch of road for culling
@@ -310,7 +327,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
       const meshes = parts.map(([geo, mat]) => new THREE.InstancedMesh(geo, mat, g.length));
       g.forEach((p, i) => {
         q.setFromAxisAngle(up, align ? track.heading(p.s) : p.yaw);
-        const [x, y, z] = drawnPoint(track, p.s, p.d);
+        const [x, y, z] = p.x !== undefined ? [p.x, p.y, p.z] : track.real ? track.point(p.s, p.d) : drawnPoint(track, p.s, p.d);
         M.compose(V.set(x, y - sink * p.scale, z), q, Sc.setScalar(p.scale));
         const v = 1 - vary * r(); col.setRGB(v, v, v * (1 - vary * .3 * r()));
         for (const m of meshes) { m.setMatrixAt(i, M); if (vary) m.setColorAt(i, col); }
@@ -325,6 +342,13 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;'));
   };
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x6d5a48, roughness: 1 });
+  const shaded = m => track.real ? inShade(m, track.land, extra.maps) : m; shaded(leafMat); shaded(barkMat);
+  const oak = kind => { const parts = []; models.oaks.getObjectByName('oak' + kind).traverse(o => { if (o.isMesh) parts.push([o.geometry, o.material.name === 'leaf' ? leafMat : barkMat]); }); return parts; };
+  const wild = track.real ? canyon({ scene, track, maps: extra.maps, look, nz, scatter, oak, lite }) : null;
+  if (wild) {                                  // the verge, finer than the hills and laid over them
+    world.rockMat = wild.stone; const cols = [4.45, 5.1, 5.8, 6.5, 7, 7.5, 8, 8.6, 9.3, 10], y = (s, d, x, z) => track.land.ground(x, z) - (Math.abs(d) > 9.9 ? .5 : 0);
+    for (let s = 0; s < L; s += CH) for (const c of [cols.map(d => -d).reverse(), cols]) { const m = new THREE.Mesh(ribbon(track, c, s, Math.min(L, s + CH), 1, y), wild.near); m.receiveShadow = true; scene.add(m); }
+  }
   for (const kind of [0, 1]) {
     const parts = []; models.oaks.getObjectByName('oak' + kind).traverse(o => { if (o.isMesh) parts.push([o.geometry, o.material.name === 'leaf' ? leafMat : barkMat]); });
     scatter(props.oaks.filter(o => o.kind === kind), parts, { vary: .35, sink: .1 });
@@ -344,18 +368,20 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   const grassGeo = new THREE.BufferGeometry();
   grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3)); grassGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
   const grassMat = new THREE.MeshStandardMaterial({ color: track.id === 'mountain' ? 0x7d9a5c : 0xffffff, vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .6 });
-  grassMat.onBeforeCompile = leafMat.onBeforeCompile;
+  grassMat.onBeforeCompile = leafMat.onBeforeCompile; grassMat.customProgramCacheKey = leafMat.customProgramCacheKey;
   scatter(props.grass, [[grassGeo, grassMat]], { size: 90, cast: false, vary: .3 });
 
   // guardrail
-  const steel = new THREE.MeshStandardMaterial({ color: 0x9a9890, metalness: .75, roughness: .42, side: THREE.DoubleSide });
-  const prof = [[0, .42], [-.05, .49], [0, .575], [-.05, .66], [0, .73]], rows = Math.floor(L / 2);
-  const rp = [], ri = [];
-  for (let i = 0; i <= rows; i++) for (const [o, h] of prof) { const s = i * 2, [x, z] = track.plan(s, -RAIL + o); rp.push(x, track.roadY(s) - .1 + h, z); }
-  for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) { const a = i * 5 + j, b = a + 5; ri.push(a, a + 1, b, b, a + 1, b + 1); }
-  const rail = new THREE.BufferGeometry(); rail.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rail.setIndex(ri); rail.computeVertexNormals();
-  const railMesh = new THREE.Mesh(rail, steel); railMesh.castShadow = railMesh.receiveShadow = true; railMesh.frustumCulled = false; scene.add(railMesh);
-  const timber = new THREE.MeshStandardMaterial({ color: 0x5b4331, roughness: 1 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x9a9890, metalness: .75, roughness: .42, side: THREE.DoubleSide }); shaded(steel);
+  const prof = [[0, .42], [-.05, .49], [0, .575], [-.05, .66], [0, .73]];
+  for (const [from, to, side] of track.real ? ['left', 'right'].flatMap(k => COURSES[track.id].line.rails[k].map(([a, b]) => [a, Math.min(b, L), k === 'left' ? -1 : 1])) : [[0, L, -1]]) {
+    const rows = Math.floor((to - from) / 2), rp = [], ri = [];
+    for (let i = 0; i <= rows; i++) for (const [o, h] of prof) { const s = from + i * 2, [x, z] = track.plan(s, side < 0 ? -RAIL + o : BANK + .2 - o); rp.push(x, track.roadY(s) - .1 + h, z); }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) { const a = i * 5 + j, b = a + 5; ri.push(a, a + 1, b, b, a + 1, b + 1); }
+    const rail = new THREE.BufferGeometry(); rail.setAttribute('position', new THREE.Float32BufferAttribute(rp, 3)); rail.setIndex(ri); rail.computeVertexNormals();
+    const railMesh = new THREE.Mesh(rail, steel); railMesh.castShadow = railMesh.receiveShadow = true; railMesh.frustumCulled = false; scene.add(railMesh);
+  }
+  const timber = shaded(new THREE.MeshStandardMaterial({ color: 0x5b4331, roughness: 1 }));
   scatter(props.posts, [[new THREE.BoxGeometry(.15, 1, .17).translate(0, .22, 0), timber]], { align: true });
 
   // power line
@@ -394,7 +420,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   const more = track.id === 'mountain' ? mountain({ scene, track, props, extra, scatter, lite }) : null;
 
   world.update = (t, focus) => {
-    more?.(t, focus);
+    more?.(t, focus); wild?.update(focus);
     sky.position.copy(focus); sky.material.uniforms.time.value = t; seaTime.value = t; sea.position.set(focus.x, track.id === 'mountain' ? focus.y - 70 : 0, focus.z);      // on the mountain it is the top of the mist, far below
     const step = 92 / sun.shadow.mapSize.x * 8;                // move the shadow box in whole steps so edges do not crawl
     sun.target.position.set(Math.round(focus.x / step) * step, Math.round(focus.y / step) * step, Math.round(focus.z / step) * step);
@@ -408,15 +434,32 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   return world;
 }
 
+// Bright paint and lamps you can see from far off: a car has to be noticed two or three seconds before you meet it.
+const PAINT = [0xffc21f, 0xe02a1c, 0x2a8df0, 0xf6f3ea], dot = (() => { let t; return () => t ??= canvas(64, 64, (g, w) => { const r = g.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.18, 'rgba(255,255,255,.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w); }, { repeat: false }); })();
 export function makeCar(model, tint) {
-  const car = model.clone(true), col = [0x9c8a5e, 0x7d2a1c, 0x3f5a63, 0xc9c3b2][tint];
+  const car = model.clone(true), own = []; const mine = (o, f) => { o.material = o.material.clone(); own.push(o.material); f(o.material); };
   car.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh) return; const n = o.material.name;
     o.castShadow = o.receiveShadow = true;
-    if (o.material.name === 'paint') { o.material = o.material.clone(); o.material.color.set(col); }
-    if (o.material.name === 'headlight') { o.material = o.material.clone(); o.material.emissive.set(0xfff0cc); o.material.emissiveIntensity = 1.2; }
+    if (n === 'paint') mine(o, m => { m.color.set(PAINT[tint]); m.emissive.set(PAINT[tint]); m.emissiveIntensity = .16; m.metalness = 0; });
+    if (n === 'wood') mine(o, m => { m.color.set(PAINT[tint]).multiplyScalar(.62); });
+    if (n === 'headlight') mine(o, m => { m.emissive.set(0xfff0cc); m.emissiveIntensity = 3; });
+    if (n === 'taillight') mine(o, m => { m.emissive.set(0xff1808); m.emissiveIntensity = 2.2; });
   });
+  const lamps = [[-.72, 2.6, 1], [.72, 2.6, 1], [-.76, -2.6, 0], [.76, -2.6, 0]].map(([x, z, front]) => {
+    const m = new THREE.SpriteMaterial({ map: dot(), color: front ? new THREE.Color(3, 2.7, 2.1) : new THREE.Color(2.6, .12, .05), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); own.push(m);
+    const s = new THREE.Sprite(m); s.position.set(x, .75, z); s.userData.front = front; car.add(s); return s;
+  });
+  // back: are we looking at its tail? Lamps keep a size you can see, however far the car is
+  car.userData.seen = (away, back) => { for (const s of lamps) { s.visible = !!s.userData.front !== back; s.scale.setScalar((s.userData.front ? 1 : .7) * Math.max(.55, away * .017)); } };
+  car.userData.dispose = () => { for (const m of own) m.dispose(); };
   return car;
+}
+
+// A red arrow that floats over the car you are about to hit, and shows through whatever is in the way.
+export function makeWarning() {
+  const map = canvas(128, 128, g => { g.lineJoin = 'round'; g.beginPath(); g.moveTo(16, 18); g.lineTo(112, 18); g.lineTo(64, 106); g.closePath(); g.lineWidth = 16; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = '#e8201a'; g.fill(); g.fillStyle = '#fff'; g.fillRect(58, 28, 12, 34); g.beginPath(); g.arc(64, 76, 7, 0, 7); g.fill(); }, { repeat: false });
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false, toneMapped: false, fog: false })); s.material.color.setScalar(1.6); s.center.set(.5, -.75); s.renderOrder = 9; s.visible = false; return s;
 }
 
 // A glowing blue canister floating over the road, with a ring of light under it.

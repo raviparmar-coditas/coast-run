@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTrack, placeProps, mulberry, ASPHALT, RAIL } from '../src/track.js';
-import { newRide, step, stepTraffic, autopilot, trick, COMBO, P } from '../src/physics.js';
+import { carAhead, newRide, step, stepTraffic, autopilot, trick, COMBO, P } from '../src/physics.js';
 import { makeRivals, stepRace, place } from '../src/race.js';
 import { recorder, ghostAt, ghostTime, valid } from '../src/ghost.js';
 
@@ -151,4 +151,14 @@ test('ghost replays the run it recorded', () => {
   assert.ok(Math.abs(ghostAt(g, g.time).s - track.finish) < 4);
   for (const t of [5, 30, 77.7]) assert.ok(Math.abs(ghostTime(g, ghostAt(g, t).s) - t) < .15);
   for (const bad of [null, {}, { time: 3, data: [1, 2] }]) assert.ok(!valid(bad));
+});
+
+test('you are warned about a car you are about to meet, and only that one', () => {
+  const q = { s: 100, d: 1.6, v: 20 }, car = (gap, d, v) => ({ s: 100 + gap, d, v });
+  const ahead = car(60, 1.85, 10), oncoming = car(80, -1.85, -11);
+  assert.equal(carAhead(q, [ahead]), null, 'six seconds away is not news');
+  assert.equal(carAhead(q, [oncoming]), null, 'the other lane is theirs');
+  const slow = car(25, 1.85, 10); assert.equal(carAhead(q, [ahead, slow, oncoming]), slow);
+  assert.equal(carAhead({ ...q, d: -1.2 }, [slow, oncoming]), oncoming, 'on the wrong side the oncoming one matters');
+  assert.equal(carAhead(q, [car(-5, 1.8, 0), car(20, 1.8, 30)]), null, 'behind you, or getting away');
 });

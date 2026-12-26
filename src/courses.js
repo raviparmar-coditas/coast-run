@@ -1,7 +1,10 @@
 // The roads. Pure data, shared with the server. How each one's land is shaped is in track.js, how it looks in world.js.
 //
 // segments: [length m, radius m (+ right, - left, 0 straight), grade]. The last four lie past the finish.
+// line: instead of segments, a road that really exists, baked by tools/bake_road.py.
 // cans: [s, d] of the blue canisters. Each lies at the start of a straight, so there is room to use it. Below zero is the oncoming lane.
+import { TUNA } from './tuna.js';
+
 export const COURSES = {
   coast: {
     name: 'Coast', about: 'Sunny cliffs above the sea', lift: 12,
@@ -27,6 +30,10 @@ export const COURSES = {
       [140, 130, .02], [160, 0, .02], [160, -140, .02], [200, 0, .02],
     ],
     cans: [[320, 3.3], [545, -1.9], [830, 1.6], [1190, 3.3], [1560, 2.6], [1835, -1.9]],
+  },
+  tuna: {
+    name: 'Tuna Canyon', about: 'A real road in California, steep and twisty, down to the sea', line: TUNA,
+    cans: [[446, 2.6], [1010, 3.3], [1190, -1.9], [1360, 1.6], [1700, 2.6], [2145, 1.6]],
   },
 };
 export const AFTER_FINISH = 4;

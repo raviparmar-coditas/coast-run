@@ -27,6 +27,10 @@ export function makeAudio() {
       if (!ctx) return;
       [880, 1320].forEach((hz, i) => { const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * .08; o.frequency.value = hz; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.22, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + .3); o.connect(g).connect(master); o.start(t); o.stop(t + .32); });
     },
+    horn() {                                   // two notes, falling a little as the car comes by
+      if (!ctx) return; const t = ctx.currentTime;
+      for (const hz of [392, 494]) { const o = ctx.createOscillator(), g = ctx.createGain(), f = ctx.createBiquadFilter(); o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 1500; o.frequency.setValueAtTime(hz, t); o.frequency.linearRampToValueAtTime(hz * .93, t + .75); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.13, t + .03); g.gain.setValueAtTime(.13, t + .55); g.gain.exponentialRampToValueAtTime(.001, t + .8); o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + .82); }
+    },
     whoosh() {
       if (!ctx) return;
       const { f, g, src } = chain('bandpass', 400, 1.4), t = ctx.currentTime;

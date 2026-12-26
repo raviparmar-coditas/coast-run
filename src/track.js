@@ -50,17 +50,20 @@ function blur(a, r) {            // moving average, clamped at the ends
 }
 
 export function buildTrack(name) {
-  const id = courseId(name), { segments: SEGMENTS, lift: above } = COURSES[id];
+  const id = courseId(name), { segments: SEGMENTS, lift: above, line } = COURSES[id];
   let curv = [], grade = [], bends = [], at = 0;
-  for (const [len, radius, g] of SEGMENTS) {
+  if (line) { curv = Float64Array.from(line.k, v => v / 1e5); grade = Float64Array.from(line.g, v => v / 1e4); bends = bendsOf(curv); }
+  else for (const [len, radius, g] of SEGMENTS) {
     if (radius) bends.push({ start: at, end: at + len, radius: Math.abs(radius), dir: Math.sign(radius) });
     for (let i = 0; i < len / DS; i++) { curv.push(radius ? 1 / radius : 0); grade.push(g); }
     at += Math.ceil(len / DS) * DS;
   }
-  curv = blur(blur(curv, 5), 5);
-  grade = blur(blur(grade, 12), 12);
+  if (!line) { curv = blur(blur(curv, 5), 5); grade = blur(blur(grade, 12), 12); }
+  // sharp: worth a sign and a warning. On a real road only the tightest, and not one straight after the other.
+  let last = -999; for (const b of bends) { b.sharp = line ? b.radius < 23.5 && b.start > 120 && b.start - last > 110 : b.radius <= 60; if (b.sharp) last = b.start; }
   const n = curv.length;
   const x = new Float64Array(n), y = new Float64Array(n), z = new Float64Array(n), h = new Float64Array(n);
+  if (line) { x[0] = line.x; z[0] = line.z; h[0] = line.heading; }
   for (let i = 1; i < n; i++) {
     h[i] = h[i - 1] - curv[i - 1] * DS;          // right-hand bends turn the heading negative
     const m = (h[i] + h[i - 1]) / 2;
@@ -68,15 +71,15 @@ export function buildTrack(name) {
     z[i] = z[i - 1] + Math.cos(m) * DS;
     y[i] = y[i - 1] - grade[i - 1] * DS;
   }
-  const lift = above - y[n - 1];                 // how high above the sea the road ends
+  const lift = line ? line.y : above - y[n - 1]; // how high above the sea the road ends
   for (let i = 0; i < n; i++) y[i] += lift;
 
   // Near the tarmac, "sideways" is square to the road. Further out it swings round
   // to a heavily smoothed heading, so the ground on the inside of a tight bend
   // does not fold over itself (which is how a tree ends up in your lane).
-  const hs = blur(blur(h, 110), 70);
+  const hs = line ? h : blur(blur(h, 110), 70);  // a real road has real land, so there it stays square
   const length = (n - 1) * DS;
-  const finish = SEGMENTS.slice(0, -AFTER_FINISH).reduce((a, q) => a + q[0], 0) - 40;
+  const finish = line ? line.finish : SEGMENTS.slice(0, -AFTER_FINISH).reduce((a, q) => a + q[0], 0) - 40;
 
   const sample = (arr, s) => {
     const f = clamp(s / DS, 0, n - 1.001), i = Math.floor(f);
@@ -103,14 +106,32 @@ export function buildTrack(name) {
 
   // true distance from any world point to the nearest bit of centre line
   function clearance(px, pz, s) {
+    if (line) return nearest(px, pz)?.a ?? 1e9;
     let best = 1e9;
     const i0 = Math.max(0, Math.floor((s - 260) / DS)), i1 = Math.min(n - 1, Math.ceil((s + 260) / DS));
     for (let i = i0; i <= i1; i++) best = Math.min(best, (x[i] - px) ** 2 + (z[i] - pz) ** 2);
     return Math.sqrt(best);
   }
 
+  // Real roads: which piece of road is nearest to a point, and all pieces within 64 m or so of it. The points of the line are kept in 32 m squares.
+  const CELL = 32, cells = new Map(), key = (i, j) => i * 65536 + j;
+  if (line) for (let i = 0; i < n; i++) { const k = key(Math.floor(x[i] / CELL), Math.floor(z[i] / CELL)); (cells.get(k) ?? cells.set(k, []).get(k)).push(i); }
+  function around(px, pz, each) {                // each(road height, distance, index)
+    const a = Math.floor(px / CELL), b = Math.floor(pz / CELL);
+    for (let u = a - 2; u <= a + 2; u++) for (let v = b - 2; v <= b + 2; v++) for (const i of cells.get(key(u, v)) ?? []) each(y[i], Math.hypot(x[i] - px, z[i] - pz), i);
+  }
+  function nearest(px, pz) {                     // { s, d, a: distance }, or null if there is no road near
+    let best = 1e9, at = -1; around(px, pz, (_, a, i) => { if (a < best) { best = a; at = i; } }); if (at < 0) return null;
+    const fx = Math.sin(h[at]), fz = Math.cos(h[at]), dx = px - x[at], dz = pz - z[at], along = clamp(dx * fx + dz * fz, -DS, DS), k = 1 + curv[at] * (dx * fz - dz * fx);
+    const s = clamp(at * DS + along / Math.max(.3, k), 0, (n - 1) * DS), a = heading(s), ox = px - sample(x, s), oz = pz - sample(z, s), d = -ox * Math.cos(a) + oz * Math.sin(a);
+    return { s, d, a: Math.hypot(ox, oz) };
+  }
+  // What stops you at the side of the road: a guardrail, or a bank of earth.
+  const edge = line ? (s, d) => line.rails[d < 0 ? 'left' : 'right'].some(([a, b]) => s >= a && s <= b) ? 'rail' : 'bank' : (s, d) => d < 0 ? 'rail' : 'bank';
+
   function landY(s, d) {                         // ground height, road bed included
     const y0 = roadY(s), a = Math.abs(d);
+    if (line) return track.land ? track.land.ground(...plan(s, d)) : y0 - (a <= ASPHALT ? .12 : .04 + .05 * (a - ASPHALT));
     if (a <= ASPHALT) return y0 - .12;
     const [wx, wz] = plan(s, d);
     if (id === 'mountain') return mountainY(s, d, y0, a, wx, wz);
@@ -137,7 +158,19 @@ export function buildTrack(name) {
   }
   const point = (s, d) => { const [px, pz] = plan(s, d); return [px, landY(s, d), pz]; };
 
-  return { id, DS, n, length, finish, start: 24, bends, heading, curvature, grade: gradeAt, roadY, plan, landY, point, clearance };
+  // land: the hills round a real road, from land.js. Only the browser loads them; the race does not need them.
+  const track = { id, DS, n, length, finish, start: 24, bends, heading, curvature, grade: gradeAt, roadY, plan, landY, point, clearance, nearest, around, edge, real: !!line, land: null };
+  return track;
+}
+
+function bendsOf(curv) {                         // a bend is anywhere the road turns tighter than 80 m, through 20 degrees or more
+  const out = []; let b = null;
+  for (let i = 0; i <= curv.length; i++) {
+    const k = curv[i] ?? 0, dir = Math.abs(k) > 1 / 80 ? Math.sign(k) : 0;
+    if (b && dir !== b.dir) { if (b.turn > .35) out.push({ start: b.start, end: i * DS, radius: 1 / b.top, dir: b.dir }); b = null; }
+    if (dir) { b ??= { start: i * DS, dir, turn: 0, top: 0 }; b.turn += Math.abs(k) * DS; b.top = Math.max(b.top, Math.abs(k)); }
+  }
+  return out;
 }
 
 // Where every solid thing goes. Placement is in (s, d), and nothing here may ever
@@ -145,10 +178,13 @@ export function buildTrack(name) {
 export function placeProps(track, seed = 7) {
   const r = mulberry(seed), range = (a, b) => a + r() * (b - a), item = (s, d, scale, extra) => ({ s, d, scale, yaw: r() * Math.PI * 2, ...extra });
   const out = { oaks: [], rocks: [], grass: [], poles: [], signs: [], posts: [] };
-  ({ coast: coastProps, mountain: mountainProps })[track.id](track, out, r, range, item);
+  ({ coast: coastProps, mountain: mountainProps, tuna: canyonProps })[track.id](track, out, r, range, item);
   for (const b of track.bends) {
-    if (b.start > track.finish) continue;
-    if (b.radius <= 60) {
+    if (b.start > track.finish || !b.sharp) continue;
+    if (track.real) {                            // bends follow close on each other here: one arrow, and chevrons on the outside
+      out.signs.push({ s: b.start - 32, d: 6.9, type: b.dir > 0 ? 'right' : 'left' });
+      for (let k = 0; k < 3; k++) out.signs.push({ s: b.start + 8 + k * (b.end - b.start - 16) / 2, d: b.dir > 0 ? -7 : 7.2, type: b.dir > 0 ? 'chevR' : 'chevL' });
+    } else {
       out.signs.push({ s: b.start - 62, d: 6.1, type: b.dir > 0 ? 'right' : 'left' });
       out.signs.push({ s: b.start - 40, d: 6.1, type: 'speed' });
       for (let k = 0; k < 4; k++) {
@@ -182,6 +218,14 @@ function coastProps(track, out, r, range, item) {
   }
   for (let s = 10; s < track.length - 10; s += 44) out.poles.push({ s, d: 9.4, scale: 1, yaw: 0 });
   for (let s = 0; s < track.length - 4; s += 4) out.posts.push({ s, d: -RAIL - .12, scale: 1, yaw: 0 });
+}
+
+// The canyon's bushes and trees are placed by land.js, which knows the real hills. Here is only what lines the road.
+function canyonProps(track, out, r, range, item) {
+  const side = () => r() < .5 ? -1 : 1;
+  for (let s = 0; s < track.length - 4; s += .2) out.grass.push(item(s, side() * (r() < .45 ? range(5.6, 7) : range(7, 11)), range(.45, 1.15)));
+  for (let s = 2; s < track.length - 6; s += 2.6) if (r() < .5) out.rocks.push(item(s, side() * range(7.6, 11), range(.25, .8) + (r() < .1 ? .7 : 0), { kind: r() < .5 ? 0 : 1 }));
+  for (let s = 0; s < track.length - 4; s += 4) for (const d of [-RAIL - .12, BANK + .32]) if (track.edge(s, d) === 'rail') out.posts.push({ s, d, scale: 1, yaw: 0 });
 }
 
 function mountainProps(track, out, r, range, item) {

@@ -6,15 +6,16 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { buildTrack, placeProps, clamp, damp, lerp, mulberry } from './track.js';
-import { newRide, stepTraffic, autopilot, multiplier, COMBO } from './physics.js';
+import { newRide, stepTraffic, carAhead, autopilot, multiplier, COMBO } from './physics.js';
 import { makeRivals, stepRace, stepOwn, place as placeOf } from './race.js';
 import { F, WEAPON, moveOf, target } from './fight.js';
 import { B, placeCans } from './boost.js';
 import { makeNet } from './net.js';
 import { makeLobby, COLOURS } from './lobby.js';
 import { recorder, ghostAt, ghostTime, valid } from './ghost.js';
-import { buildWorld, makeCar, makeCan, makeLabel, LOOKS } from './world.js';
+import { buildWorld, makeCar, makeWarning, makeCan, makeLabel, LOOKS } from './world.js';
 import { COURSES, courseId } from './courses.js';
+import { loadCanyon, giveLand } from './canyon.js';
 import { CAST, castFor, riderId } from './cast.js';
 import { makeEffects, flameFor } from './effects.js';
 import { makePicker } from './picker.js';
@@ -43,11 +44,11 @@ let who = riderId(asked.get('who') ?? store.get('coast-run-who')), wish = course
 
 // ---------------------------------------------------------------- the road: only one is ever built
 const tracks = {}, trackOf = id => tracks[id] ??= buildTrack(id), extras = {};
-const extraOf = id => extras[id] ??= LOOKS[id].extra ? load(LOOKS[id].extra).catch(e => { extras[id] = undefined; throw e; }) : Promise.resolve(null);
+const extraOf = id => extras[id] ??= (COURSES[id].line ? loadCanyon(id) : LOOKS[id].extra ? load(LOOKS[id].extra) : Promise.resolve(null)).catch(e => { extras[id] = undefined; throw e; });
 let track = null, world = null;
 async function setRoad(id) {                   // the newest call wins; an older one that is still loading does nothing
   setRoad.want = id; const extra = await extraOf(id); if (setRoad.want !== id || track?.id === id) return track.id === id;
-  world?.dispose(); track = trackOf(id); world = buildWorld(scene, renderer, track, placeProps(track), models, extra, LITE); return true;
+  world?.dispose(); track = trackOf(id); if (track.real) giveLand(track, extra); camera.far = LOOKS[id].far ?? 6000; camera.updateProjectionMatrix(); world = buildWorld(scene, renderer, track, placeProps(track), models, extra, LITE); return true;
 }
 await setRoad(wish);
 const WHEELS = [0x1a8f7a, 0xe8a33a, 0xe9e5da, 0xd63f6a, 0x3a7ad0, 0xc9472b];    // by kit
@@ -63,6 +64,7 @@ function dress(list, own) {                    // list: [{ kit, who }]. Everyone
   for (const b of Object.values(bodies)) b.root.visible = false; bodies = []; for (const r of list) bodies[r.kit] = bodyFor(r.kit, r.who, own);
 }
 const ghostBody = makeRider(models.cast, models.board, { ghost: true }); scene.add(ghostBody.root); ghostBody.root.visible = false;
+const warning = makeWarning(); scene.add(warning); let honked = null;
 const canMeshes = placeCans().map(() => makeCan()); for (const m of canMeshes) scene.add(m);
 const effects = makeEffects(scene, LITE);
 const audio = makeAudio();
@@ -203,7 +205,7 @@ function onEvent(e) {
   if (e.type === 'bank' && e.mult > 1) say(`+${e.pts.toLocaleString()}`, 1.4, `×${e.mult} combo landed`);
   if (e.type === 'bump') { shake = Math.max(shake, .3); audio.thump(); }
   if (e.type === 'scrape') { shake = .35; audio.thump(); }
-  if (e.type === 'crash') { shake = 1; audio.thump(); say({ car: 'Hit a car', rail: 'Into the rail', bank: 'Into the bank', kick: `${e.name} floored you` }[e.into], 1.8, e.lost ? `Combo lost: ${e.lost.toLocaleString()}` : '−200'); }
+  if (e.type === 'crash') { shake = 1; audio.thump(); say({ car: 'Hit a car', rail: `Into the ${track.edge(q.s, -1)}`, bank: `Into the ${track.edge(q.s, 1)}`, kick: `${e.name} floored you` }[e.into], 1.8, e.lost ? `Combo lost: ${e.lost.toLocaleString()}` : '−200'); }
   if (e.type === 'finish') finish();
   if (e.type === 'home') { homes.push(e); if (mode === 'done') results(); else if (e.id !== q.id && !loud) say(`${e.name} finished`, 1.4); }
   if (e.type === 'left' && mode === 'ride') say(`${e.name} left the race`, 1.6);
@@ -291,7 +293,7 @@ function tick(dt) {                            // one physics step
   }
   if (!knowsKick && hints < 3 && !AUTO && mode === 'ride' && msgLeft <= 0 && !q.crashed) { const r = target(q, rivals); if (r) { hints++; say(touch.on ? `Tap ${CAST[q.who].move.button}` : `F to ${CAST[q.who].move.verb}`, 1.2, `${r.name} is in reach`); } }
   for (const r of rivals) if (moveOf(r) !== WEAPON || !r.load) r.told = false; else if (!r.told && r.kick < .1 && !r.crashed && !q.finished && q.s - r.s > -F.along && q.s - r.s < WEAPON.near + 1 && Math.abs(q.d - r.d) < WEAPON.reach + .6) { r.told = true; if (!loud) say(`${r.name} is swinging at you`, .9, 'Steer out of the way'); }
-  track.bends.forEach((b, i) => { if (i > warned && b.radius <= 60 && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'space to slide'}`); } });
+  track.bends.forEach((b, i) => { if (i > warned && b.sharp && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'space to slide'}`); } });
 }
 
 // ---------------------------------------------------------------- drawing
@@ -327,9 +329,11 @@ function draw(dt) {
   }
   for (const c of cars) {
     let m = carMeshes.get(c.id); if (!m) { m = makeCar(models.wagon, c.tint); carMeshes.set(c.id, m); scene.add(m); }
-    place(m, c.s, c.d, c.v < 0 ? Math.PI : 0);
+    place(m, c.s, c.d, c.v < 0 ? Math.PI : 0); m.userData.seen(m.position.distanceTo(camera.position), c.v >= 0 === c.s > q.s);
   }
-  for (const [id, m] of carMeshes) if (!cars.some(c => c.id === id)) { scene.remove(m); carMeshes.delete(id); }
+  const risk = mode === 'ride' && !q.crashed && !q.finished ? carAhead(q, cars) : null; warning.visible = !!risk && clock * 6 % 1 < .8;
+  if (risk) { warning.position.copy(carMeshes.get(risk.id).position); warning.position.y += 1.5; const k = innerWidth < innerHeight ? .12 : .085; warning.scale.set(k, k, 1); if (risk.v < 0 && honked !== risk.id) { honked = risk.id; audio.horn(); } }
+  for (const [id, m] of carMeshes) if (!cars.some(c => c.id === id)) { scene.remove(m); m.userData.dispose(); carMeshes.delete(id); }
 
   cans.forEach((c, i) => {
     const m = canMeshes[i], gap = c.s - q.s; m.visible = !c.taken && gap > -8 && gap < 260; if (!m.visible) return;
@@ -340,7 +344,7 @@ function draw(dt) {
   // chase camera: low and close in a tuck, swings wide in a slide
   const fast = clamp(q.v / 24, 0, 1), h = track.heading(q.s) - q.psi * .55, title = idle;
   camYaw = snap ? h : damp(camYaw, h, 6, dt);
-  const tall = innerWidth < innerHeight, back = idle ? tall ? 4.6 : 4.1 : lerp(3.5, 3.0, fast) + q.slide * .35 + (tall ? .9 : 0), high = lerp(1.62, 1.18, q.tuck) - q.slide * .22, orbit = title ? Math.PI - .82 + Math.sin(clock * .35) * .34 : -q.slide * q.slideDir * .16;
+  const tall = innerWidth < innerHeight, back = idle ? tall ? 4.6 : 4.1 : lerp(3.5, 3.0, fast) + q.slide * .35 + (tall ? .9 : 0), high = lerp(1.80, 1.62, q.tuck) - q.slide * .22, orbit = title ? Math.PI - .82 + Math.sin(clock * .35) * .34 : -q.slide * q.slideDir * .16;
   const r = rider.root.position; want.set(r.x - Math.sin(camYaw + orbit) * back, 0, r.z - Math.cos(camYaw + orbit) * back);
   want.y = r.y + high + (title ? -.35 - track.grade(q.s) * back : track.grade(q.s) * back);
   wantLook.set(r.x + Math.sin(camYaw) * (title ? 0 : 5), r.y + (title ? .85 : .92 - track.grade(q.s) * 5), r.z + Math.cos(camYaw) * (title ? 0 : 5));
@@ -375,6 +379,8 @@ function drawMap() {                           // the next stretch of road, head
   const dot = (s, d, c, r) => { if (s < q.s - 30 || s > q.s + 270) return; mg.fillStyle = c; mg.beginPath(); mg.arc(...at(s, d * 1.6), r, 0, 7); mg.fill(); };
   if (ghostBody.root.visible) dot(G.s, G.d, '#7fdcff', 3.5);
   for (const c of cans) if (!c.taken) dot(c.s, c.d, '#4fc3ff', 2.5);
+  const risk = carAhead(q, cars); mg.lineWidth = 1.5; mg.strokeStyle = '#14110d';
+  for (const c of cars) if (c.s > q.s - 30 && c.s < q.s + 270) { const [x, y] = at(c.s, c.d * 3); mg.fillStyle = c === risk ? '#ff3b2e' : '#fff'; mg.beginPath(); mg.rect(x - 3.5, y - 5, 7, 10); mg.fill(); mg.stroke(); }
   for (const r of rivals) dot(r.s, r.d, shared && !r.ai ? '#fff' : '#ff6a4d', shared && !r.ai ? 4.5 : 3.5);
   mg.fillStyle = '#ffb547'; mg.beginPath(); mg.arc(60, 140, 4.5, 0, 7); mg.fill();
 }
@@ -393,7 +399,7 @@ function tune(real) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const real = (now - last) / 1000, dt = Math.min(.05, real); last = now; clock += dt;
+  const real = Math.max(0, now - last) / 1000, dt = Math.min(.05, real);      // after a slow load the first frame can be dated before 'last' last = now; clock += dt;
   net.frame(shared ? q : null, dt);
   if (shared) {
     rivals = net.views; for (const e of net.news(q)) onEvent(e);

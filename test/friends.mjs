@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+const ROAD = process.env.ROAD ?? 'mountain';       // which road the three of them race on
 const out = process.argv[2], base = process.argv[3] ?? 'http://localhost:3000', first = 9700 + process.pid % 250, wait = ms => new Promise(r => setTimeout(r, ms));
 mkdirSync(out, { recursive: true }); const browsers = [];
 async function browser() {
@@ -29,8 +30,8 @@ try {
   const b = await page('phone', `${base}/?room=${room}`, 390, 844, true); await b.shot('invited'); await b.run(type('#fname', 'Asha')); await b.run(click('#fjoin')); await b.until('!!game.net.room');
   const c = await page('laptop', base, 1100, 620); await c.run(click('#bfriends')); await c.run(type('#fname', 'Sam')); await c.run(type('#fcode', room.toLowerCase())); await c.run(click('#fjoin')); await c.until('!!game.net.room');
   await a.until('game.net.room.players.length===3');
-  for (const [p, who] of [[a, 'ren'], [b, 'bones'], [c, 'volt']]) await p.run(click(`#fpicker [data-id="${who}"]`)); await a.run(click('#fpicker [data-id="mountain"]'));      // everyone picks a rider, the host picks the road
-  for (const p of [a, b, c]) await p.until(`game.net.room.road==='mountain'&&game.net.room.players.map(p=>p.who).join()==='ren,bones,volt'&&game.track.id==='mountain'`); await wait(300); await a.shot('lobby'); await b.shot('lobby');
+  for (const [p, who] of [[a, 'ren'], [b, 'bones'], [c, 'volt']]) await p.run(click(`#fpicker [data-id="${who}"]`)); await a.run(click(`#fpicker [data-id="${ROAD}"]`));      // everyone picks a rider, the host picks the road
+  for (const p of [a, b, c]) await p.until(`game.net.room.road==='${ROAD}'&&game.net.room.players.map(p=>p.who).join()==='ren,bones,volt'&&game.track.id==='${ROAD}'`); await wait(300); await a.shot('lobby'); await b.shot('lobby');
   const all = [a, b, c]; for (const p of all) await p.run(pilot); await a.run(click('#fstart')); for (const p of all) await p.until('game.shared');
   await wait(2200); await Promise.all(all.map(p => p.shot('countdown'))); await wait(5500);
   for (let i = 0; i < 3; i++) { await Promise.all(all.map(p => p.shot('race'))); await wait(4000); }

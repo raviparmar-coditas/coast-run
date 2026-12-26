@@ -7,7 +7,7 @@ A small downhill longboard race that runs in the browser (Three.js). Start it fr
 
 then open http://localhost:3000. Any other static server works too, but only for solo play.
 
-Pick one of six riders and one of two roads (Coast, Mountains). Each road keeps its own best score and ghost.
+Pick one of six riders and one of three roads (Coast, Mountains, Tuna Canyon). Each road keeps its own best score and ghost.
 
 | Key | Does |
 |---|---|
@@ -54,6 +54,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
 - `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: hits, balance and grudges (tuning numbers in `F` and `WEAPON`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
+- `src/tuna.js` and `assets/land/`: Tuna Canyon Road in California, a road that really exists: its line, heights, air photo and scanned ground. `tools/bake_road.py` makes them. `src/land.js` cuts the road into the real hills and places the plants; `src/canyon.js` draws them.
 - `src/cast.js`: the six riders as data (parts, colours, move, boost). `src/rider.js`: builds one and poses it from the ride state (`POSES`). `src/cloth.js`: folds, weave, hair and metal painted on by the graphics card. `src/weapons.js`: the weapons' shapes, how they are held and swung. `src/effects.js`: boosts and the sparks of a hit. `src/picker.js`: the rider and road tiles.
 - `src/world.js`: sky, sea, land, plants, signs, cars. `src/main.js`: loop, camera, input, score.
 - `blender/build_assets.py`: builds every model from code. To rebuild one:
@@ -75,4 +76,4 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot
 
-Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are all generated here.
+Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are generated here, except what Tuna Canyon uses: the road line is © OpenStreetMap contributors (ODbL, so `src/tuna.js` is too), heights and air photos are from the USGS (public domain) with AWS Terrain Tiles filling gaps, and the scanned asphalt, rock and soil are from Poly Haven (CC0). The title screen credits them.
