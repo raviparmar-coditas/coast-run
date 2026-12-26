@@ -7,7 +7,7 @@ A small downhill longboard race that runs in the browser (Three.js). Start it fr
 
 then open http://localhost:3000. Any other static server works too, but only for solo play.
 
-Pick one of six riders and one of three roads (Coast, Mountains, Tuna Canyon). Each road keeps its own best score and ghost.
+Pick one of six riders and one of six roads (Coast, Mountains, Sunset Point, Palm Island, Green Cliffs, Tuna Canyon). Each road keeps its own best score and ghost.
 
 | Key | Does |
 |---|---|
@@ -52,7 +52,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 
 ## Where things are
 
-- `src/track.js`: the road, the land and where every prop goes. `src/courses.js`: the roads themselves (`COURSES`: segments, canisters). `src/scenery.js`: the mountain's pines and petals.
+- `src/track.js`: the road, the land and where every prop goes. `src/courses.js`: the roads themselves (`COURSES`: segments, canisters). `src/scenery.js`: the mountain's pines and petals. `src/shore.js`: what Sunset Point, Palm Island and Green Cliffs have: shallows and surf, palms, flowers, sheep, gulls.
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
 - `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: hits, balance and grudges (tuning numbers in `F`, `WEAPON`, `COMBO` and `BLOCK`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.

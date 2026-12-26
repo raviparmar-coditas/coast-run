@@ -12,6 +12,15 @@ export const RAIL = 5.9;        // guardrail, left side
 export const BANK = 6.5;        // where the hillside starts, right side
 const DS = 2;
 
+// The shape of the land beside a seaside road. cliff: how steeply it falls to the sea, after a verge that ends at edge, with a first step down. rough: how broken it is.
+// bank: height of the earth wall on the other side, least and extra. crag, hill, wild: how rocky, steep and wavy the slope above it is. beach: 1 is none; less flattens the land near the water.
+const SHORE = {
+  coast: { edge: 8, cliff: .92, step: 2.5, rough: 13, bank: [2.2, 6.5], crag: 1.7, hill: .5, wild: 16, beach: 1 },
+  sunset: { edge: 9.5, cliff: .60, step: 3, rough: 11, bank: [1.2, 3.4], crag: .8, hill: .34, wild: 21, beach: .40 },
+  island: { edge: 9, cliff: .50, step: 1.2, rough: 8, bank: [.9, 3.2], crag: .7, hill: .60, wild: 24, beach: .15 },
+  cliffs: { edge: 14, cliff: 2.3, step: 5, rough: 9, bank: [.4, 1.5], crag: .35, hill: .24, wild: 15, beach: .11 },
+};
+
 export function mulberry(seed) {
   return () => {
     seed = (seed + 0x6D2B79F5) | 0;
@@ -50,7 +59,7 @@ function blur(a, r) {            // moving average, clamped at the ends
 }
 
 export function buildTrack(name) {
-  const id = courseId(name), { segments: SEGMENTS, lift: above, line } = COURSES[id];
+  const id = courseId(name), { segments: SEGMENTS, lift: above, line } = COURSES[id], shape = SHORE[id];
   let curv = [], grade = [], bends = [], at = 0;
   if (line) { curv = Float64Array.from(line.k, v => v / 1e5); grade = Float64Array.from(line.g, v => v / 1e4); bends = bendsOf(curv); }
   else for (const [len, radius, g] of SEGMENTS) {
@@ -136,16 +145,17 @@ export function buildTrack(name) {
     const [wx, wz] = plan(s, d);
     if (id === 'mountain') return mountainY(s, d, y0, a, wx, wz);
     if (d < 0) {                                 // sea side: verge, then the cliff
-      const t = Math.max(0, a - 8);
+      const t = Math.max(0, a - shape.edge);
       const verge = y0 - .04 - .05 * (a - ASPHALT) + .06 * noise(wx, wz);
-      const rough = fbm(wx * .035, wz * .035) * 13 * smooth(0, 30, t);
-      return Math.max(-9, verge - t * .92 - 2.5 * smooth(0, 6, t) + rough);
+      const rough = fbm(wx * .035, wz * .035) * shape.rough * smooth(0, 30, t);
+      const fall = verge - t * shape.cliff - shape.step * smooth(0, 6, t) + rough, sand = Math.min(5, y0 - 2.5);
+      return Math.max(-9, shape.beach < 1 && fall < sand ? sand - (sand - fall) * shape.beach : fall);
     }
     const t = Math.max(0, a - BANK);             // hill side: a cut bank, then the slope
-    const bank = 2.2 + 6.5 * smooth(-.35, .6, noise(s * .017, 3.1));
-    const craggy = fbm(wx * .16, wz * .16) * 1.7 * smooth(.6, 4, t);
+    const bank = shape.bank[0] + shape.bank[1] * smooth(-.35, .6, noise(s * .017, 3.1));
+    const craggy = fbm(wx * .16, wz * .16) * shape.crag * smooth(.6, 4, t);
     return y0 - .06 + .05 * noise(wx, wz) + bank * smooth(0, 5, t) + craggy
-      + Math.max(0, t - 3) * .5 + fbm(wx * .02, wz * .02) * 16 * smooth(5, 50, t);
+      + Math.max(0, t - 3) * shape.hill + fbm(wx * .02, wz * .02) * shape.wild * smooth(5, 50, t);
   }
   function mountainY(s, d, y0, a, wx, wz) {
     if (d < 0) {                                 // a drop into the mist, in broken steps
@@ -178,7 +188,7 @@ function bendsOf(curv) {                         // a bend is anywhere the road 
 export function placeProps(track, seed = 7) {
   const r = mulberry(seed), range = (a, b) => a + r() * (b - a), item = (s, d, scale, extra) => ({ s, d, scale, yaw: r() * Math.PI * 2, ...extra });
   const out = { oaks: [], rocks: [], grass: [], poles: [], signs: [], posts: [] };
-  ({ coast: coastProps, mountain: mountainProps, tuna: canyonProps })[track.id](track, out, r, range, item);
+  ({ coast: coastProps, mountain: mountainProps, tuna: canyonProps, sunset: sunsetProps, island: islandProps, cliffs: cliffsProps })[track.id](track, out, r, range, item);
   for (const b of track.bends) {
     if (b.start > track.finish || !b.sharp) continue;
     if (track.real) {                            // bends follow close on each other here: one arrow, and chevrons on the outside
@@ -197,6 +207,9 @@ export function placeProps(track, seed = 7) {
   const clear = (p, gap) => track.clearance(...track.plan(p.s, p.d), p.s) > ASPHALT + gap;
   out.oaks = out.oaks.filter(p => clear(p, 5));
   out.rocks = out.rocks.filter(p => clear(p, 1.2 + p.scale));
+  if (out.palms) out.palms = out.palms.filter(p => clear(p, 3));
+  if (out.pines) out.pines = out.pines.filter(p => clear(p, 3));
+  if (out.stacks) out.stacks = out.stacks.filter(p => clear(p, 60));
   return out;
 }
 
@@ -218,6 +231,47 @@ function coastProps(track, out, r, range, item) {
   }
   for (let s = 10; s < track.length - 10; s += 44) out.poles.push({ s, d: 9.4, scale: 1, yaw: 0 });
   for (let s = 0; s < track.length - 4; s += 4) out.posts.push({ s, d: -RAIL - .12, scale: 1, yaw: 0 });
+}
+
+const either = r => ({ kind: r() < .5 ? 0 : 1 });
+// What the three newer seaside roads share: stones, tufts of grass with flowers among them, the rail's posts, and rocks standing in the sea.
+function seasideProps(track, out, r, range, item, { stones, grass, wide, flowers, stacks }) {
+  Object.assign(out, { flowers: [], stacks: [] });
+  for (let s = 2; s < track.length - 6; s += 3.2) {
+    if (r() < stones) out.rocks.push(item(s, range(8.2, 14), range(.4, 1.5), either(r)));
+    if (r() < stones * .6) out.rocks.push(item(s, range(14, 70), range(.7, 2.8), either(r)));
+    if (r() < stones * .7) out.rocks.push(item(s, -range(9.5, 34), range(.5, 2.2), either(r)));
+  }
+  for (let s = 0; s < track.length - 4; s += grass) {
+    const u = r(), d = u < .36 ? -range(5.1, 9) : u < .5 ? -range(9, wide) : u < .78 ? range(5.3, 9) : range(9, 42);
+    out.grass.push(item(s, d, range(.6, 1.35)));
+  }
+  for (let s = 6; s < track.length - 6; s += 7) if (r() < flowers) {           // flowers grow in patches
+    const d = r() < .4 ? -range(6.4, 11) : range(6.6, 26), kind = either(r).kind; for (let i = 0; i < 9; i++) out.flowers.push(item(s + range(-3, 3), d + Math.sign(d) * range(0, 4), range(.7, 1.3), { kind }));
+  }
+  for (let s = 30; s < track.length - 30; s += 46) if (r() < stacks) out.stacks.push(item(s, -range(120, 330), range(5, 15), { ...either(r), tall: range(1.1, 2.4) }));
+  for (let s = 0; s < track.length - 4; s += 4) out.posts.push({ s, d: -RAIL - .12, scale: 1, yaw: 0 });
+}
+function sunsetProps(track, out, r, range, item) {
+  out.pines = []; seasideProps(track, out, r, range, item, { stones: .22, grass: .24, wide: 26, flowers: .55, stacks: .55 });
+  for (let s = 6; s < track.length - 6; s += 11) {
+    if (r() < .30) out.oaks.push(item(s + range(-5, 5), range(16, 90), range(.8, 1.4), either(r)));
+    if (r() < .34) for (let i = 0; i < 3; i++) out.pines.push(item(s + range(-7, 7), range(15, 120), range(.7, 1.35), either(r)));      // pines stand in small groups
+    if (r() < .10) out.pines.push(item(s + range(-5, 5), -range(13, 30), range(.6, 1), either(r)));
+  }
+}
+function islandProps(track, out, r, range, item) {
+  out.palms = []; seasideProps(track, out, r, range, item, { stones: .12, grass: .22, wide: 24, flowers: .5, stacks: .22 });
+  for (let s = 4; s < track.length - 6; s += 7) {
+    if (r() < .55) out.palms.push(item(s + range(-3, 3), range(11.5, 30), range(.75, 1.2), either(r)));
+    if (r() < .50) out.palms.push(item(s + range(-3, 3), range(30, 110), range(.9, 1.4), either(r)));
+    if (r() < .55) out.palms.push(item(s + range(-3, 3), -range(10.5, 46), range(.75, 1.25), either(r)));
+    for (let i = 0; i < 2; i++) if (r() < .36) out.oaks.push(item(s + range(-3, 3), range(16, 90), range(.55, 1.1), either(r)));
+  }
+}
+function cliffsProps(track, out, r, range, item) {
+  out.sheep = []; seasideProps(track, out, r, range, item, { stones: .26, grass: .2, wide: 19, flowers: .6, stacks: .75 });
+  for (let s = 40; s < track.length - 20; s += 34) if (r() < .5) { const d = range(13, 55); for (let i = 0; i < 4; i++) out.sheep.push(item(s + range(-9, 9), d + range(-4, 9), range(.85, 1.1))); }
 }
 
 // The canyon's bushes and trees are placed by land.js, which knows the real hills. Here is only what lines the road.

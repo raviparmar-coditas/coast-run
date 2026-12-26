@@ -328,7 +328,7 @@ function show(b, r, x, dt) {
 function soundtrack(idle) {
   const near = q.foe && !q.foe.crashed && Math.abs(q.foe.s - q.s) < 8 && (q.sore || q.foe.sore || q.streak), over = mode === 'done';
   audio.song(idle ? 'title' : over ? 'finish' : track.id, idle ? .5 : over ? .6 : clamp(.10 + q.v / 26 * .45 + (q.nitro > 0 ? .3 : 0) + (near ? .3 : 0) + (q.s > track.finish - 350 ? .2 : 0), 0, 1),
-    mode === 'paused' || menu ? .25 : mode === 'ride' && q.crashed > 0 ? .3 : pace < .6 ? .45 : idle ? .93 : 1, mode === 'paused' ? .3 : idle || over ? .95 : .62);
+    mode === 'paused' || menu ? .25 : mode === 'ride' && q.crashed > 0 ? .3 : pace < .6 ? .45 : idle ? .93 : 1, mode === 'paused' ? .24 : idle || over ? .75 : .58);
 }
 let pace = 1;                                  // how fast time runs: below 1 in slow motion
 const camPos = new THREE.Vector3(), look = new THREE.Vector3(), want = new THREE.Vector3(), wantLook = new THREE.Vector3();

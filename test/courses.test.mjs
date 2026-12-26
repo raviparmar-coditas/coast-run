@@ -11,8 +11,8 @@ import { plants } from '../src/land.js';
 
 const DT = 1 / 120, ids = Object.keys(COURSES);
 
-test('there are three roads, and unknown names mean the coast', () => {
-  assert.deepEqual(ids, ['coast', 'mountain', 'tuna']);
+test('there are six roads, and unknown names mean the coast', () => {
+  assert.deepEqual(ids, ['coast', 'mountain', 'sunset', 'island', 'cliffs', 'tuna']);
   for (const bad of [undefined, null, 'moon', '__proto__', 'toString', 7, {}]) assert.equal(courseId(bad), 'coast');
   assert.equal(buildTrack().id, 'coast'); assert.equal(buildTrack('mountain').id, 'mountain');
 });
@@ -36,7 +36,7 @@ for (const id of ids) {
   test(`${id}: nothing solid stands on the road, and nothing hides it`, () => {
     const centre = []; for (let s = 0; s <= track.length; s += 2) centre.push(track.plan(s, 0));
     const away = (x, z) => centre.reduce((m, [cx, cz]) => Math.min(m, Math.hypot(cx - x, cz - z)), 1e9);
-    const reach = { oaks: 1, rocks: 1, pines: .6, poles: .3, signs: .5, posts: .1 };
+    const reach = { oaks: 1, rocks: 1, pines: .6, poles: .3, signs: .5, posts: .1, palms: .5, sheep: .8, stacks: 3 };
     const props = placeProps(track);
     for (const [kind, r] of Object.entries(reach)) for (const p of props[kind] ?? []) assert.ok(away(...track.plan(p.s, p.d)) - r * (p.scale ?? 1) > ASPHALT, `${kind} at ${p.s | 0}, ${p.d}`);
   });
@@ -58,6 +58,12 @@ for (const id of ids) {
     for (const t of times) assert.ok(t > 60 && t < 180); assert.ok(falls.reduce((a, b) => a + b) / falls.length < 1.6);
   });
 }
+
+// ---------------------------------------------------------------- the seaside
+for (const id of ['coast', 'sunset', 'island', 'cliffs']) test(`${id}: the sea lies on the left all the way, and the road stays dry above it`, () => {
+  const track = buildTrack(id);
+  for (let s = 0; s <= track.length; s += 10) { assert.ok(track.roadY(s) > 4.5, `${s}: ${track.roadY(s)}`); assert.ok(track.landY(s, -8) <= track.roadY(s) + .1); assert.ok(track.landY(s, -400) < 0, `no sea at ${s}`); }
+});
 
 // ---------------------------------------------------------------- a road that really exists
 const tuna = buildTrack('tuna'), line = COURSES.tuna.line;

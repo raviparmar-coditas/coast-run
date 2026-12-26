@@ -25,7 +25,7 @@ export function makeAudio({ lite = false, music: wanted = true } = {}) {
       if (!ctx) return;
       const t = ctx.currentTime, v = paused ? 0 : q.v / 26, set = (p, x) => p.setTargetAtTime(x, t, .06);
       set(wind.g.gain, v * v * .55); set(wind.f.frequency, 350 + v * 750);
-      set(roll.g.gain, q.crashed > 0 ? 0 : Math.min(1, v * 1.6) * .5); set(roll.f.frequency, 110 + v * 260 + (q.offRoad ? 500 : 0));
+      set(roll.g.gain, q.crashed > 0 ? 0 : Math.min(1, v * 1.6) * (wanted ? .3 : .5)); set(roll.f.frequency, 110 + v * 260 + (q.offRoad ? 500 : 0));       // the wheels rumble where the bass plays: they give way to it
       set(jet.g.gain, !paused && q.nitro > 0 ? .7 : 0);
       set(skid.g.gain, paused ? 0 : q.crashed > 0 ? Math.min(.3, q.v * .03) : q.slide * .34 * Math.min(1, v * 2)); set(skid.f.frequency, 1300 + v * 900);
     },

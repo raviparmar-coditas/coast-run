@@ -3,15 +3,23 @@ import * as THREE from 'three';
 import { ASPHALT, LANE, RAIL, BANK, mulberry, noise, smooth } from './track.js';
 import { COURSES } from './courses.js';
 import { mountain } from './scenery.js';
+import { shore, seaBed, surf } from './shore.js';
 import { canyon, wetRoad, inShade, AIR } from './canyon.js';
 
 // How each road looks. sun: where the light comes from. sky: which sky is painted. ambient: light from everywhere.
-// land: the ground's colours. extra: a second model file with what stands beside this road.
+// sky 3 is painted from top, mid (above the horizon), glow (round the sun), cloud [dark, light], cover [from, to] and disc (the sun itself).
+// water: the newer seaside roads' shallows, foam and white tops. extra: a second model file with what stands beside this road.
 const vec = (x, y, z) => new THREE.Vector3(x, y, z).normalize(), rgb = (r, g, b) => new THREE.Color(r, g, b);
 const from = (compass, height) => { const a = compass * Math.PI / 180, e = height * Math.PI / 180; return vec(-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); };
 export const LOOKS = {
   coast: { sun: vec(.50, .30, .81), light: 0xffd9a6, power: 4.4, haze: rgb(.46, .49, .51), fog: .00075, ambient: .62, exposure: .82, bloom: .22, sky: 0, ground: 0x6b5638, sea: 0x0c2f40 },
   mountain: { sun: vec(-.62, .24, .60), light: 0xffb98a, power: 3.3, haze: rgb(.56, .47, .50), fog: .0062, ambient: .80, exposure: .86, bloom: .24, sky: 1, ground: 0x4c4a45, sea: 0x8f8088, extra: 'pines' },
+  sunset: { sun: vec(.52, .125, .85), light: 0xffa45c, power: 4.0, haze: rgb(.78, .38, .22), fog: .0007, ambient: .80, exposure: .84, bloom: .30, sky: 3, top: rgb(.09, .14, .38), mid: rgb(.58, .27, .34), glow: rgb(1.15, .50, .16), cloud: [rgb(.27, .16, .28), rgb(1.15, .52, .34)], cover: [.45, .74], disc: rgb(38, 19, 7),
+    ground: 0x5b4230, sea: 0x14283f, water: { shallow: rgb(.10, .24, .27), foam: .85, caps: .15 }, extra: 'pines', leaf: [0x9fa05c, 0x161404], grass: rgb(1, .92, .74), flowers: [0xff7a1c, 0x8d5be0] },
+  island: { sun: vec(.42, .60, .68), light: 0xfff3de, power: 4.5, haze: rgb(.52, .70, .80), fog: .00055, ambient: .80, exposure: .74, bloom: .18, sky: 3, top: rgb(.045, .20, .56), mid: rgb(.20, .50, .78), glow: rgb(.55, .46, .32), cloud: [rgb(.50, .58, .68), rgb(1.12, 1.08, 1.02)], cover: [.52, .74], disc: rgb(40, 37, 30),
+    ground: 0x33502a, sea: 0x04506e, water: { shallow: rgb(.10, .62, .56), foam: 1, caps: .12 }, leaf: [0xa4c860, 0x16260a], grass: rgb(.36, .66, .34), flowers: [0xff3f7f, 0xffd21f] },
+  cliffs: { sun: vec(-.46, .34, .82), light: 0xffe6c2, power: 4.3, haze: rgb(.27, .35, .42), fog: .0006, ambient: .95, exposure: .90, bloom: .22, sky: 3, top: rgb(.10, .19, .33), mid: rgb(.33, .43, .53), glow: rgb(.85, .66, .42), cloud: [rgb(.085, .105, .145), rgb(.86, .82, .76)], cover: [.34, .60], disc: rgb(14, 12, 9),
+    ground: 0x3b4a2c, sea: 0x0c2a36, water: { shallow: rgb(.11, .36, .36), foam: 1.15, caps: .8 }, leaf: [0x7d9a4a, 0x0c1405], grass: rgb(.42, .66, .38), flowers: [0xe86aa8, 0xf4f0da] },
   tuna: { sun: from(...COURSES.tuna.line.sun), light: 0xfff0d8, power: 4.6, haze: rgb(.50, .58, .66), fog: .00016, ambient: .72, exposure: .78, bloom: .18, sky: 2, ground: 0x4a4634, sea: 0x0a3346, far: 16000 },
 };
 
@@ -119,10 +127,13 @@ const signTexture = type => canvas(256, 256, (g, w) => {
 function makeSky(look) {
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, defines: { SKY: look.sky },
-    uniforms: { sun: { value: look.sun }, haze: { value: look.haze }, time: { value: 0 } },
+    uniforms: { sun: { value: look.sun }, haze: { value: look.haze }, time: { value: 0 }, ...look.sky === 3 && { top: { value: look.top }, mid: { value: look.mid }, glow: { value: look.glow }, dark: { value: look.cloud[0] }, lit: { value: look.cloud[1] }, cover: { value: new THREE.Vector2(...look.cover) }, disc: { value: look.disc } } },
     vertexShader: `varying vec3 v; void main(){ v = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position = p.xyww; }`,
     fragmentShader: `
       varying vec3 v; uniform vec3 sun, haze; uniform float time;
+      #if SKY == 3
+      uniform vec3 top, mid, glow, dark, lit, disc; uniform vec2 cover;
+      #endif
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
@@ -148,6 +159,14 @@ function makeSky(look) {
         if (d.y > .02) { vec2 p = d.xz / (d.y + .10) * .8 + time * .003; float f = fbm(p * vec2(.6, 2.1) + fbm(p * 2.) * .7); cover = smoothstep(.46, .92, f) * smoothstep(.02, .22, d.y); }
         col = mix(col, vec3(.86,.89,.93) + vec3(.5,.4,.25) * pow(c, 6.), cover * .62);
         gl_FragColor = vec4(col + vec3(40.,35.,27.) * smoothstep(.99930, .9996, c), 1.);
+        #elif SKY == 3                                                     // by the sea, painted from this road's own colours
+        vec3 col = mix(haze * 1.12, mid, 1. - exp(-y * 9.)); col = mix(col, top, 1. - exp(-y * 2.9)); col += glow * (pow(c, 5.) * .30 + pow(c, 40.) * .55);
+        float clouds = 0.;
+        if (d.y > .012) {
+          vec2 p = d.xz / (d.y + .13) * 1.15 + time * .005; float f = fbm(p * vec2(1., 1.5)); clouds = smoothstep(cover.x, cover.y, f) * smoothstep(.012, .12, d.y);
+          float l = clamp((f - fbm((p + sun.xz * .22) * vec2(1., 1.5))) * 3.2 + .45, 0., 1.); col = mix(col, mix(dark, lit, l) + glow * pow(c, 8.) * (1. - clouds * .6), clouds * .9);
+        }
+        gl_FragColor = vec4(col + disc * smoothstep(.99915, .99955, c) * (1. - clouds * .85), 1.);
         #else                                                              // dawn over ridge after ridge of mountains
         vec3 col = mix(vec3(.93,.62,.50), vec3(.26,.34,.56), 1. - exp(-y * 3.2)); col = mix(haze * 1.12, col, smoothstep(0., .20, d.y));
         col += vec3(1.,.55,.30) * (pow(c, 5.) * .30 + pow(c, 50.) * .8);
@@ -207,13 +226,16 @@ const BUMP = `
     return normalize(abs(det) * n - sign(det) * (hx * r1 + hy * r2));
   }`;
 
-// rock (dark, light), grass (dark, light), scrub, gravel
+// rock (dark, light), grass (dark, light), scrub, gravel, and what lies near the water
 const SOIL = {
   coast: ['vec3(.25,.155,.085)', 'vec3(.50,.365,.235)', 'vec3(.30,.195,.070)', 'vec3(.56,.415,.175)', 'vec3(.115,.120,.045)', 'vec3(.40,.315,.225)'],
+  sunset: ['vec3(.20,.115,.075)', 'vec3(.46,.30,.20)', 'vec3(.21,.155,.055)', 'vec3(.47,.36,.15)', 'vec3(.085,.105,.040)', 'vec3(.38,.29,.21)', 'vec3(.56,.43,.30)'],
+  island: ['vec3(.10,.085,.070)', 'vec3(.31,.27,.21)', 'vec3(.045,.105,.022)', 'vec3(.16,.27,.06)', 'vec3(.022,.070,.018)', 'vec3(.42,.36,.27)', 'vec3(.80,.70,.52)'],
+  cliffs: ['vec3(.075,.076,.075)', 'vec3(.31,.295,.27)', 'vec3(.050,.105,.025)', 'vec3(.17,.27,.07)', 'vec3(.125,.085,.060)', 'vec3(.25,.235,.21)', 'vec3(.055,.056,.050)'],
   mountain: ['vec3(.105,.110,.105)', 'vec3(.31,.31,.29)', 'vec3(.055,.085,.030)', 'vec3(.17,.215,.075)', 'vec3(.030,.060,.028)', 'vec3(.23,.215,.195)'],
 };
 function landMaterial(noiseTex, id, rockOnly = false) {
-  const [rockA, rockB, grassA, grassB, scrub, gravel] = SOIL[id];
+  const [rockA, rockB, grassA, grassB, scrub, gravel, low] = SOIL[id];
   const m = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: .55 });
   m.onBeforeCompile = sh => {
     sh.uniforms.nz = { value: noiseTex };
@@ -239,6 +261,7 @@ function landMaterial(noiseTex, id, rockOnly = false) {
         grass = mix(grass, scrub, smoothstep(.55, .68, a.g * .55 + b.b * .5) * (1. - vVerge));
         vec3 gravel = ${gravel} * (.55 + .9 * c.r);
         vec3 col = mix(mix(grass, rock, steep), gravel, vVerge);
+        ${low && !rockOnly ? `col = mix(col, ${low} * (.75 + .4 * c.r) * mix(.55, 1., smoothstep(.1, 1.1, vP.y)), smoothstep(4.6, 3.1, vP.y + (b.g - .5) * 2.2));` : ''}
         gH = c.r * .02 + c.g * .055 + b.g * .30 * (steep + .2);
         diffuseColor.rgb = col;`)
       .replace('#include <normal_fragment_maps>', `
@@ -254,7 +277,7 @@ function landMaterial(noiseTex, id, rockOnly = false) {
 // Builds the road's surroundings into scene. dispose() takes them all away again. extra: this road's own models.
 export function buildWorld(outer, renderer, track, props, models, extra, lite = false) {
   const look = LOOKS[track.id], scene = new THREE.Group(); outer.add(scene);
-  if (lite) props = { ...props, grass: props.grass.filter((g, i) => i % 5 < 3) };
+  if (lite) props = { ...props, grass: props.grass.filter((g, i) => i % 5 < 3), ...props.palms && { oaks: props.oaks.filter((o, i) => i % 2) } };
   const nz = noiseTexture(), world = { update: null }, L = track.length;
   const sky = makeSky(look); scene.add(sky);
   const envScene = new THREE.Scene(); const envSky = makeSky(look); envSky.scale.setScalar(50); envScene.add(envSky);
@@ -270,12 +293,13 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
 
   // land, cut into chunks so what is behind you is skipped
   const land = track.real ? null : landMaterial(nz, track.id), CH = 160;
+  const seaside = [];                        // the land on the sea side, for the map of the sea bed
   const verge = (s, d) => 1 - smooth(6.0, 7.6, Math.abs(d) + noise(s * .4, d) * .6);
   if (land) for (let s = 0; s < L; s += CH) {
     const e = Math.min(L, s + CH);
     for (const cols of [LEFT.map(d => -d).reverse(), NEAR]) {
       const m = new THREE.Mesh(ribbon(track, cols, s, e, 2.5, track.landY, verge), land);
-      m.receiveShadow = true; m.castShadow = cols === NEAR; scene.add(m);
+      m.receiveShadow = true; m.castShadow = cols === NEAR; scene.add(m); if (cols !== NEAR) seaside.push(m);
     }
   }
 
@@ -299,7 +323,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   // sea
   const seaN = nz.clone(); seaN.needsUpdate = true;
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(track.real ? 60000 : 9000, track.real ? 60000 : 9000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: look.sea, roughness: .24, metalness: 0, envMapIntensity: 1.1 }));
-  const seaTime = { value: 0 };
+  const seaTime = { value: 0 }, bed = look.water ? seaBed(renderer, seaside, lite ? 1024 : 2048) : null;
   sea.material.onBeforeCompile = sh => {
     sh.uniforms.nz = { value: seaN }; sh.uniforms.time = seaTime;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <project_vertex>', '#include <project_vertex>\nvP = (modelMatrix * vec4(transformed,1.)).xyz;');
@@ -309,12 +333,13 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
         float e = 1.5, w0 = wave(vP.xz), amp = 3.2 / (1. + length(vViewPosition) * .0022);
         vec3 wn = normalize(vec3((w0 - wave(vP.xz + vec2(e,0.))) * amp, 1., (w0 - wave(vP.xz + vec2(0.,e))) * amp));
         normal = normalize((viewMatrix * vec4(wn, 0.)).xyz);`);
+    if (bed) surf(sh, bed, look.water);
     if (track.real) {                          // open water to the horizon, where it takes the colour of the sky
       Object.assign(sh.uniforms, { sunDir: { value: look.sun }, hazeCol: { value: look.haze } }); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 sunDir, hazeCol; ${AIR}`)
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, air(vP - cameraPosition, sunDir, hazeCol), smoothstep(200., 12000., vFogDepth) * .97);');
     }
   };
-  sea.material.customProgramCacheKey = () => 'sea' + track.real;
+  sea.material.customProgramCacheKey = () => 'sea' + track.real + !!bed;
   scene.add(sea);
 
   // helpers for scattered things, grouped by stretch of road for culling
@@ -328,7 +353,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
       g.forEach((p, i) => {
         q.setFromAxisAngle(up, align ? track.heading(p.s) : p.yaw);
         const [x, y, z] = p.x !== undefined ? [p.x, p.y, p.z] : track.real ? track.point(p.s, p.d) : drawnPoint(track, p.s, p.d);
-        M.compose(V.set(x, y - sink * p.scale, z), q, Sc.setScalar(p.scale));
+        M.compose(V.set(x, y - sink * p.scale, z), q, Sc.set(p.scale, p.scale * (p.tall ?? 1), p.scale));
         const v = 1 - vary * r(); col.setRGB(v, v, v * (1 - vary * .3 * r()));
         for (const m of meshes) { m.setMatrixAt(i, M); if (vary) m.setColorAt(i, col); }
       });
@@ -337,7 +362,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   }
 
   // oaks (from Blender)
-  const leafMat = new THREE.MeshStandardMaterial({ map: leafTexture(track.id === 'mountain'), color: track.id === 'mountain' ? 0xf3b7c6 : 0xb9bd78, alphaTest: .45, side: THREE.DoubleSide, roughness: .85, emissive: track.id === 'mountain' ? 0x2c1119 : 0x141a04, envMapIntensity: .7 });
+  const leafMat = new THREE.MeshStandardMaterial({ map: leafTexture(track.id === 'mountain'), color: look.leaf?.[0] ?? (track.id === 'mountain' ? 0xf3b7c6 : 0xb9bd78), alphaTest: .45, side: THREE.DoubleSide, roughness: .85, emissive: look.leaf?.[1] ?? (track.id === 'mountain' ? 0x2c1119 : 0x141a04), envMapIntensity: .7 });
   leafMat.onBeforeCompile = sh => {            // light leaf cards by the canopy's shape, not by which side faces you
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;'));
   };
@@ -353,7 +378,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
     const parts = []; models.oaks.getObjectByName('oak' + kind).traverse(o => { if (o.isMesh) parts.push([o.geometry, o.material.name === 'leaf' ? leafMat : barkMat]); });
     scatter(props.oaks.filter(o => o.kind === kind), parts, { vary: .35, sink: .1 });
     const rocks = []; models.rocks.getObjectByName('rock' + kind).traverse(o => { if (o.isMesh) rocks.push([o.geometry, world.rockMat ??= landMaterial(nz, track.id, true)]); });
-    scatter(props.rocks.filter(o => o.kind === kind), rocks, { sink: .12 });
+    scatter(props.rocks.filter(o => o.kind === kind), rocks, { sink: .12 }); if (props.stacks) scatter(props.stacks.filter(o => o.kind === kind), rocks, { sink: .1, size: 500 });
   }
 
   // dry grass
@@ -367,7 +392,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   }
   const grassGeo = new THREE.BufferGeometry();
   grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3)); grassGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
-  const grassMat = new THREE.MeshStandardMaterial({ color: track.id === 'mountain' ? 0x7d9a5c : 0xffffff, vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .6 });
+  const grassMat = new THREE.MeshStandardMaterial({ color: look.grass ?? (track.id === 'mountain' ? 0x7d9a5c : 0xffffff), vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .6 });
   grassMat.onBeforeCompile = leafMat.onBeforeCompile; grassMat.customProgramCacheKey = leafMat.customProgramCacheKey;
   scatter(props.grass, [[grassGeo, grassMat]], { size: 90, cast: false, vary: .3 });
 
@@ -417,7 +442,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
     b.castShadow = true; g.add(b); g.position.set(x, track.roadY(s), z); g.rotation.y = track.heading(s) + Math.PI; scene.add(g);
   }
 
-  const more = track.id === 'mountain' ? mountain({ scene, track, props, extra, scatter, lite }) : null;
+  const more = track.id === 'mountain' ? mountain({ scene, track, props, extra, scatter, lite }) : look.water ? shore({ scene, track, props, extra, scatter, look, leafy: leafMat.onBeforeCompile }) : null;
 
   world.update = (t, focus) => {
     more?.(t, focus); wild?.update(focus);
@@ -428,7 +453,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   };
   world.look = look;
   world.dispose = () => {
-    outer.remove(scene); env.dispose(); sun.dispose();
+    outer.remove(scene); env.dispose(); bed?.dispose(); sun.dispose();
     scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); for (const m of [o.material ?? []].flat()) { m.map?.dispose(); m.dispose(); } }); nz.dispose(); seaN.dispose();
   };
   return world;

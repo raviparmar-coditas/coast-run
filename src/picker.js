@@ -20,6 +20,7 @@ export function makePicker(root, pick, note = () => '') {
     show(who, road, locked = false) {
       Object.assign(now, { who, road }); if (line.textContent !== CAST[who].about) { line.textContent = CAST[who].about; if (!matchMedia('(prefers-reduced-motion: reduce)').matches) line.animate([{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'ease-out' }); }
       for (const what of ['who', 'road']) for (const [id, b] of Object.entries(tiles[what])) { b.setAttribute('aria-pressed', id === now[what]); if (what === 'road') { b.disabled = locked; b.lastChild.textContent = note(id); } }
+      const b = tiles.road[road], row = b.parentElement; if (row.scrollWidth > row.clientWidth) row.scrollTo({ left: b.offsetLeft - row.firstChild.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' });      // on a small screen the roads are a row you swipe
     },
     step(what, by) { const ids = Object.keys(tiles[what]); pick(what, ids[(ids.indexOf(now[what]) + by + ids.length) % ids.length]); },
   };
