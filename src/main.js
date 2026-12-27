@@ -27,6 +27,7 @@ import { paint } from './paint.js';
 import { beats, showAt } from './show.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
+import { makeTilt } from './tilt.js';
 
 const $ = id => document.getElementById(id), AUTO = new URLSearchParams(location.search).has('auto');
 const DT = 1 / 120, MPH = 2.237;
@@ -153,6 +154,17 @@ const away = () => { keys.clear(); touch.clear(); if (!AUTO && !shared) pause(tr
 addEventListener('blur', away); document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
 const touch = makeTouch(() => panel());
 const pressed = k => keys.has(k) || touch.has(k);
+const tilt = makeTilt(), TILTS = 'coast-run-tilt', NO_TILT = { no: 'Your phone did not allow tilt steering. Allow motion access for this site in the browser settings, then try again.', none: 'This device has no tilt sensor the browser can use. The arrows still steer.', http: 'Browsers allow tilt steering only on a secure address, one that starts with https. The arrows still steer.' };
+function paintTilt() { $('btilt').textContent = tilt.live ? 'Tilt steering: on' : 'Tilt steering: off'; document.body.classList.toggle('tilting', tilt.live); }
+async function tiltSwitch() {                  // from a tap, because iPhones ask the player only then
+  if (tilt.live) { tilt.stop(); store.set(TILTS, false); $('tiltsay').textContent = ''; return paintTilt(); }
+  const got = await tilt.start(); if (got === 'off') return; if (got === 'on') store.set(TILTS, true); $('tiltsay').textContent = NO_TILT[got] ?? 'Tilt your phone left or right to steer. The arrows still work.'; paintTilt();
+}
+if (store.get(TILTS)) addEventListener('click', e => { if (touch.on && e.target.id !== 'btilt') tilt.start().then(paintTilt); }, { once: true, capture: true });      // chosen last time: on again at the first tap
+function steering() {                          // -1..1. An arrow, while held, wins over the tilt
+  const by = (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0); if (by || !touch.on || !tilt.live) return by;
+  return pressed('s') && Math.abs(tilt.steer) < .15 ? 0 : tilt.steer;      // a small wobble must not turn a slide round
+}
 function pause(on) {
   if (shared) { if (mode === 'ride') { menu = on ?? !menu; touch.clear(); panel(); } return; }   // the others ride on: only the menu opens
   if (on ? mode === 'ride' : mode === 'paused') { mode = on ? 'paused' : 'ride'; touch.clear(); panel(); }
@@ -169,6 +181,7 @@ $('menu').addEventListener('click', e => {      // buttons on the pause screen, 
   if (b.id === 'bleave') { net.leave(); solo(); }
   if (b.id === 'bresume') pause(false);
   if (b.id === 'brestart') restart();
+  if (b.id === 'btilt') tiltSwitch();
   if (b.id === 'bmusic') musicSwitch();
   if (b.id === 'bsound') b.textContent = audio.toggle() ? 'Sound: off' : 'Sound: on';
   if (b.id === 'bghost') { toggleGhost(); b.textContent = ghostOn ? 'Ghost: on' : 'Ghost: off'; }
@@ -188,7 +201,7 @@ function lineUpSolo() {                        // you and the five riders you di
 }
 function wear(b) { rider = b; b.near = undefined; for (const o of b.fine) o.visible = true; rider.root.visible = true; rider.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); $('kword').textContent = $('kname').textContent = CAST[b.who].move.button; powered = -1; }
 function loadGhost() { ghost = AUTO ? null : store.get(own(GHOST)); if (!valid(ghost)) ghost = null; }
-function begin() { if (!$('wait').hidden) return; howTo = false; taps.j = 0;      /* the space that starts the race is not a jump */ mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? `${CAST[who].move.button} at riders beside you, Boost for speed` : `F to ${CAST[who].move.verb}, E to boost`}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
+function begin() { if (!$('wait').hidden) return; howTo = false; taps.j = 0;      /* the space that starts the race is not a jump */ mode = 'ride'; panel(); say(touch.on ? tilt.live ? 'Tilt to steer, hold Tuck to go faster' : 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? `${CAST[who].move.button} at riders beside you, Boost for speed` : `F to ${CAST[who].move.verb}, E to boost`}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
 function restart() {
   if (shared) { if (mode === 'done' && over) toLobby(); return; }
   if (nextGhost) { ghost = nextGhost; nextGhost = null; } taps.k = taps.b = taps.j = loud = 0; cans = placeCans(track); q = newRide(track); lineUpSolo(); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin();
@@ -200,8 +213,8 @@ function panel(html) {
   $('panel').hidden = mode === 'room' || (mode === 'ride' && !menu); for (const e of document.querySelectorAll('.hud')) e.hidden = mode !== 'ride' || menu;
   $('title').hidden = mode !== 'title' || howTo; document.body.classList.toggle('home', mode === 'title'); document.body.classList.toggle('how', mode === 'title' && howTo); document.body.dataset.road = wish;
   $('ptitle').textContent = mode === 'title' ? howTo ? 'How to play' : 'Coast Run' : mode === 'ride' ? 'Race menu' : mode === 'paused' ? 'Paused' : shared && !q.finished ? 'Race over' : 'Finished';
-  if (html !== undefined || mode !== 'done') $('pbody').innerHTML = html ?? '';
-  $('keys').hidden = mode === 'done' || (mode === 'title' && !howTo); $('bhow').textContent = howTo ? 'Back' : 'How to play'; $('menu').hidden = !shared && mode === 'ride'; $('menu').className = mode === 'title' ? 'title' + (howTo ? ' how' : '') : shared ? 'shared' + (mode === 'done' ? ' end' : '') : mode; $('brestart').textContent = mode === 'done' ? 'Ride again' : 'Restart'; $('pads').hidden = $('pause').hidden = mode !== 'ride' || menu;
+  $('tiltsay').textContent = ''; if (html !== undefined || mode !== 'done') $('pbody').innerHTML = html ?? '';
+  $('keys').hidden = mode === 'done' || (touch.on && mode !== 'title') || (mode === 'title' && !howTo); $('bhow').textContent = howTo ? 'Back' : 'How to play'; $('menu').hidden = !shared && mode === 'ride'; $('menu').className = mode === 'title' ? 'title' + (howTo ? ' how' : '') : shared ? 'shared' + (mode === 'done' ? ' end' : '') : mode; $('brestart').textContent = mode === 'done' ? 'Ride again' : 'Restart'; $('pads').hidden = $('pause').hidden = mode !== 'ride' || menu;
   if (shared) $('pgo').textContent = mode === 'ride' ? 'The race goes on while you are here' : over ? '' : 'Waiting for the others…';
   else if (touch.on) $('pgo').textContent = mode === 'title' || mode === 'paused' ? '' : 'Tap to ride again';
   else $('pgo').textContent = mode === 'title' ? howTo ? '' : '← → rider  ·  ↑ ↓ road  ·  L level  ·  Space to ride' : mode === 'paused' ? 'Press P to carry on' : 'Press Space to ride again';
@@ -321,7 +334,7 @@ function tick(dt) {                            // one physics step
   for (const k in taps) { const on = touch.has(k); if (k === 'j' && on && !down[k]) trick = 0; taps[k] = on && !down[k] ? .2 : Math.max(0, taps[k] - dt); down[k] = on; }
   for (const k of ['s', 'd']) { const on = touch.has(k); if (on && !down[k] && airborne(q)) { taps.j = .2; trick = TRICKS[k]; } down[k] = on; }
   loud = Math.max(0, loud - dt);
-  const input = AUTO || game.pilot ? autopilot(q, track, cars, [q, ...rivals]) : { steer: (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0), up: pressed('u') || (touch.on && q.v < 7 && !pressed('d')), down: pressed('d'), slide: pressed('s'), kick: taps.k > 0, boost: taps.b > 0, jump: taps.j > 0, ...(trick && { trick }) };   // on a phone the rider pushes off alone
+  const input = AUTO || game.pilot ? autopilot(q, track, cars, [q, ...rivals]) : { steer: steering(), up: pressed('u') || (touch.on && q.v < 7 && !pressed('d')), down: pressed('d'), slide: pressed('s'), kick: taps.k > 0, boost: taps.b > 0, jump: taps.j > 0, ...(trick && { trick }) };   // on a phone the rider pushes off alone
   taps.j = 0;                                  // one press, one jump: air.js remembers it until you touch down
   if (game.pilot) Object.assign(input, game.pilot(q, rivals));
   if (shared) for (const e of stepOwn(q, rivals, input, dt, track, cars, cans)) { if (e.type === 'strike' || e.type === 'grab' || e.type === 'blast') net.claim(e); else onEvent(e); }

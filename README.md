@@ -47,7 +47,9 @@ The hosting computer must stay awake. If a friend's page does not open, the netw
 
 ## On a phone
 
-Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swing and Boost on the right, pause at the top. The rider pushes off alone. Phones get a lighter picture (smaller shadows, less grass), and `tune()` in `src/main.js` lowers the resolution if the game runs slowly. The code is in `src/touch.js`.
+Touch buttons appear by themselves: arrows on the left; Brake, Swing, Slide, Boost, Jump and Tuck on the right; pause at the top. The rider pushes off alone. Phones get a lighter picture (smaller shadows, less grass), and `tune()` in `src/main.js` lowers the resolution if the game runs slowly. The code is in `src/touch.js`.
+
+**Tilt steering** is an extra: switch it on in the pause menu or under How to play, and lean the phone left or right. The arrows keep working and win while held. The phone remembers the choice; iPhones ask for permission. Browsers give the sensor only to secure (https) pages, so it works on the live site but not on `http://<your computer>:3000`. The code and the tuning numbers are in `src/tilt.js`.
 
 ## Publish
 
