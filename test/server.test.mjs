@@ -1,6 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { request } from 'node:http';
 import { readFileSync } from 'node:fs';
 
 const port = 20000 + process.pid % 20000, url = p => `http://127.0.0.1:${port}/${p}`;
@@ -29,6 +30,12 @@ test('nothing outside the game is served', async () => {
   const v = (await entry()).split('/')[0];
   for (const p of ['package.json', 'server.js', `${v}/../server.js`, `${v}/%2e%2e/server.js`, `${v}/..%2fserver.js`, 'src/..%2fserver.js']) assert.equal((await fetch(url(p))).status, 404, p);
   assert.equal((await fetch(url('health'))).status, 200); assert.equal((await fetch(url('assets/riko.glb'))).status, 200);
+});
+
+test('a broken address gets an answer and does not stop the server', async () => {
+  const ask = path => new Promise((r, no) => request({ port, host: '127.0.0.1', path }, m => { m.resume(); r(m.statusCode); }).on('error', no).end());
+  for (const p of ['//', '//?room=ABCD', '/%', '/%E0%A4%A', '/src/%00', '//x:y/']) assert.ok([200, 404].includes(await ask(p)), p);
+  assert.equal((await fetch(url('health'))).status, 200);
 });
 
 test('friends can meet over a real connection, and the host alone learns the WiFi link', async () => {

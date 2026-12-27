@@ -23,7 +23,7 @@ const release = `src-${hash.digest('hex').slice(0, 10)}`;
 const page = readFileSync(join(root, 'index.html'), 'utf8').replace('src="src/main.js"', `src="${release}/main.js"`);
 
 const web = createServer(async (req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let path; try { path = decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '/'); } catch { path = '/nothing'; }      // anyone can send any address: a broken one must not stop the server
   if (path === '/health') return res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}');
   if (path === '/' || path === '/index.html') return res.writeHead(200, { 'content-type': TYPES['.html'], 'cache-control': 'no-cache' }).end(page);
   let rel = normalize(path.slice(1)); if (rel.startsWith(release + sep)) rel = 'src' + rel.slice(release.length);
