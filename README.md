@@ -83,6 +83,10 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot
 
+## How riders move
+
+Nothing is a recorded animation. `src/rider.js` poses the body from the state of the ride, and `src/motion.js` gives it weight: hips, chest, head and hands follow on springs, knees take the bumps, a push is a full stride, a blow throws the body and it finds its balance again, and a fall is a body tumbling along the road by itself, different every time, before they get up and step back on. It is only for the eye: races are decided in `src/physics.js` and `src/fight.js`.
+
 ## The picture
 
 Computers whose browser has WebGPU get it from `src/webgpu.js`: shadows sharp enough to see the rider in, soft shadows where things touch, sunbeams, and much more grass that moves in the wind. Every other browser, and every phone, gets the WebGL picture as before. If WebGPU does not start, or stops, the game goes back to WebGL by itself. Add `?webgl` to the address to compare, or `?webgpu` to try it on a phone.
