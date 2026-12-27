@@ -14,10 +14,10 @@ Pick one of six riders and one of six roads (Coast, Mountains, Sunset Point, Pal
 | ← → (or A D) | steer |
 | ↑ (or W) | push when slow, tuck when fast |
 | ↓ (or S) | foot brake |
-| Space | slide: turns much tighter, burns speed, scores |
+| Space (or J) | jump: over a car or onto its roof. In the air: a kickflip, or a spin with ← → held |
+| Shift (or C) | slide: turns much tighter, burns speed, scores |
 | F | swing your weapon at the rider beside you, left or right |
-| J (or C) | jump: over a car or onto its roof. In the air: a kickflip, or a spin with ← → held |
-| Space, ↓ in the air | board grab, backflip |
+| Shift, ↓ in the air | board grab, backflip |
 | E | boost: two seconds of hard push, one from the tank |
 | R / P / M / N / G | restart / pause / all sound / music / ghost |
 

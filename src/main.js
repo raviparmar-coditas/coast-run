@@ -129,7 +129,7 @@ function fadeSmoke(dt) {
 }
 
 // ---------------------------------------------------------------- input
-const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 's', KeyF: 'k', KeyE: 'b', KeyJ: 'j', KeyC: 'j' };
+const keys = new Set(), MAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'j', KeyJ: 'j', ShiftLeft: 's', ShiftRight: 's', KeyC: 's', KeyF: 'k', KeyE: 'b' };
 const taps = { k: 0, b: 0, j: 0 }, down = {};  // kick, boost and jump: a press is remembered for a moment, so a quick tap is never lost
 const TRICKS = { s: 3, d: 4 }; let trick = 0;  // in the air slide and brake are stunts of their own: a grab and a backflip
 addEventListener('keydown', e => {
@@ -145,7 +145,7 @@ addEventListener('keydown', e => {
   else if (e.code === 'KeyG') toggleGhost();
   else if (e.code === 'KeyR') restart();
   else if (mode === 'title') { if (e.code === 'Space' || e.code === 'Enter') begin(); else if (k === 'l' || k === 'r') picker.step('who', k === 'l' ? -1 : 1); else if (k === 'u' || k === 'd') picker.step('road', k === 'u' ? -1 : 1); else if (e.code === 'KeyL') picker.step('level', 1); }
-  else if (mode === 'done' && (e.code === 'Space' || e.code === 'Enter') && doneFor > .8) restart();
+  else if (mode === 'done' && (e.code === 'Space' || e.code === 'Enter') && doneFor > 1.5) restart();
   else if (e.code === 'KeyP' || e.code === 'Escape') pause(shared ? !menu : mode === 'ride');
 });
 addEventListener('keyup', e => keys.delete(MAP[e.code]));
@@ -188,7 +188,7 @@ function lineUpSolo() {                        // you and the five riders you di
 }
 function wear(b) { rider = b; b.near = undefined; for (const o of b.fine) o.visible = true; rider.root.visible = true; rider.root.traverse(o => { if (o.isMesh) o.castShadow = true; }); $('bkick').textContent = $('kname').textContent = CAST[b.who].move.button; }
 function loadGhost() { ghost = AUTO ? null : store.get(own(GHOST)); if (!valid(ghost)) ghost = null; }
-function begin() { if (!$('wait').hidden) return; howTo = false; mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? `${CAST[who].move.button} at riders beside you, Boost for speed` : `F to ${CAST[who].move.verb}, E to boost`}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
+function begin() { if (!$('wait').hidden) return; howTo = false; taps.j = 0;      /* the space that starts the race is not a jump */ mode = 'ride'; panel(); say(touch.on ? 'Hold Tuck to go faster' : 'Hold ↑ to push, then tuck', 3.5, `${touch.on ? `${CAST[who].move.button} at riders beside you, Boost for speed` : `F to ${CAST[who].move.verb}, E to boost`}${ghost && ghostOn ? ` · Ghost to beat: ${clockText(ghost.time)}` : ''}`); }
 function restart() {
   if (shared) { if (mode === 'done' && over) toLobby(); return; }
   if (nextGhost) { ghost = nextGhost; nextGhost = null; } taps.k = taps.b = taps.j = loud = 0; cans = placeCans(track); q = newRide(track); lineUpSolo(); rec = recorder(); cars.length = 0; for (const m of carMeshes.values()) scene.remove(m); carMeshes.clear(); warned = -1; doneFor = 0; snap = true; begin();
@@ -224,10 +224,10 @@ function onEvent(e) {
   if (e.type === 'can') { audio.ping(); if (!loud) say('Boost picked up', 1.1); }
   if (e.type === 'empty' && !loud) say('No boost left', 1.2, `${CAST[q.who ?? 'riko'].move.button}, slide, pass cars close or grab a blue canister`);
   if (e.type === 'miss') { knowsKick = true; }
-  if (e.type === 'jump' || e.type === 'launch' || e.type === 'ramp') { audio.pop(); if (e.type === 'jump') knowsJump++; else audio.whoosh(); if (knowsStunt < 2 && !loud) say(e.type === 'ramp' ? 'Big air' : e.type === 'launch' ? 'Off the roof' : 'Jump', 1.1, touch.on ? 'Now tap Kickflip, Grab or Backflip' : 'J, space or ↓ now for a stunt'); else if (e.pts) say('Off the roof', 1.1, pot(e.pts)); }
+  if (e.type === 'jump' || e.type === 'launch' || e.type === 'ramp') { audio.pop(); if (e.type === 'jump') knowsJump++; else audio.whoosh(); if (knowsStunt < 2 && !loud) say(e.type === 'ramp' ? 'Big air' : e.type === 'launch' ? 'Off the roof' : 'Jump', 1.1, touch.on ? 'Now tap Kickflip, Grab or Backflip' : 'Space again, Shift or ↓ for a stunt'); else if (e.pts) say('Off the roof', 1.1, pot(e.pts)); }
   if (e.type === 'trick') audio.swing(q.who);
   if (e.type === 'over') { audio.whoosh(); say('Over the car', 1.3, pot(e.pts)); loud = .7; }
-  if (e.type === 'roof') { knowsJump++; audio.land(.6); audio.thump(); shake = Math.max(shake, .25); say('On the roof', 1.3, `${touch.on ? 'Tap Jump' : 'J'} to jump off${e.pts ? `   ${pot(e.pts)}` : ''}`); loud = .8; }
+  if (e.type === 'roof') { knowsJump++; audio.land(.6); audio.thump(); shake = Math.max(shake, .25); say('On the roof', 1.3, `${touch.on ? 'Tap Jump' : 'Space'} to jump off${e.pts ? `   ${pot(e.pts)}` : ''}`); loud = .8; }
   if (e.type === 'land') { audio.land(clamp(e.hard / 10, 0, 1)); shake = Math.max(shake, clamp(e.hard / 40, 0, .25)); if (e.hard > 4) effects.dust(rider, q.v); }
   if (e.type === 'stunt') { knowsStunt++; audio.ping(); say(e.names.join(' + '), 1.6, pot(e.pts)); loud = 1; }
   if (e.type === 'kicked') { shake = Math.max(shake, .7); audio.smack(); audio.clash(e.who); audio.thump(); say(`${e.name} ${CAST[e.who ?? 'riko'].move.got}`, 1.2); loud = .8; }
@@ -327,10 +327,10 @@ function tick(dt) {                            // one physics step
     stepRace(q, rivals, input, dt, track, cars, cans).forEach(onEvent);
   }
   if (!knowsKick && hints < 3 && !AUTO && mode === 'ride' && msgLeft <= 0 && !q.crashed) { const r = target(q, rivals); if (r) { hints++; say(touch.on ? `Tap ${CAST[q.who].move.button}` : `F to ${CAST[q.who].move.verb}`, 1.2, `${r.name} is in reach`); } }
-  if (!knowsJump && !AUTO && mode === 'ride' && !q.h && !loud && !q.crashed) { const c = carAhead(q, cars), t = c && (c.s - q.s) / (q.v - c.v); if (c && cued !== c.id && t < 1.5 && t > .8) { cued = c.id; say(touch.on ? 'Tap Jump' : 'J to jump', 1, 'Over the car, or onto its roof'); } }
+  if (!knowsJump && !AUTO && mode === 'ride' && !q.h && !loud && !q.crashed) { const c = carAhead(q, cars), t = c && (c.s - q.s) / (q.v - c.v); if (c && cued !== c.id && t < 1.5 && t > .8) { cued = c.id; say(touch.on ? 'Tap Jump' : 'Space to jump', 1, 'Over the car, or onto its roof'); } }
   for (const r of rivals) if (moveOf(r) !== WEAPON || !r.load) r.told = false; else if (!r.told && r.kick < .1 && !r.crashed && !q.finished && q.s - r.s > -F.along && q.s - r.s < WEAPON.near + 1 && Math.abs(q.d - r.d) < WEAPON.reach + .6) { r.told = true; if (!loud) say(`${r.name} is swinging at you`, .9, `${touch.on ? `Tap ${CAST[q.who].move.button}` : 'F'} to block, or steer away`); }
   for (const r of rivals) { const now = mode === 'ride' && incoming(r, q); if (now && !r.flashed) { effects.glint(bodies[r.kit].tip(new THREE.Vector3())); audio.glint(); } r.flashed = now; }
-  track.bends.forEach((b, i) => { if (i > warned && b.sharp && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'space to slide'}`); } });
+  track.bends.forEach((b, i) => { if (i > warned && b.sharp && b.start < track.finish && b.start - q.s < 58 && b.start > q.s) { warned = i; say('Sharp bend', 1.8, `${b.dir > 0 ? '→' : '←'}  ${touch.on ? 'hold Slide' : 'hold Shift to slide'}`); } });
 }
 
 // ---------------------------------------------------------------- drawing
