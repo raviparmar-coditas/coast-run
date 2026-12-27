@@ -76,7 +76,7 @@ function hillside(shape, y0, a, s, wx, wz) {     // a cut bank, then the slope
 }
 
 export function buildTrack(name) {
-  const id = courseId(name), { segments: SEGMENTS, lift: above, line, places } = COURSES[id], shape = SHORE[id];
+  const id = courseId(name), { segments: SEGMENTS, lift: above, line, places, ramps = [] } = COURSES[id], shape = SHORE[id];
   let curv = [], grade = [], bends = [], at = 0;
   if (line) { curv = Float64Array.from(line.k, v => v / 1e5); grade = Float64Array.from(line.g, v => v / 1e4); bends = bendsOf(curv); }
   else for (const [len, radius, g] of SEGMENTS) {
@@ -210,7 +210,7 @@ export function buildTrack(name) {
   const point = (s, d) => { const [px, pz] = plan(s, d); return [px, landY(s, d), pz]; };
 
   // land: the hills round a real road, from land.js. Only the browser loads them; the race does not need them.
-  const track = { id, DS, n, length, finish, start: 24, bends, heading, curvature, grade: gradeAt, roadY, plan, landY, point, clearance, nearest, around, edge, kindAt, wide: !!all, real: !!line, land: null };
+  const track = { id, DS, n, length, finish, start: 24, bends, heading, curvature, grade: gradeAt, roadY, plan, landY, point, clearance, nearest, around, edge, kindAt, ramps: ramps.map(([s, d]) => ({ s, d })), wide: !!all, real: !!line, land: null };
   return track;
 }
 

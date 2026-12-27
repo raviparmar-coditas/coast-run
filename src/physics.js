@@ -1,6 +1,7 @@
 // The ride. A handful of formulas, no physics engine, no Three.js.
 // Units: metres, seconds, radians. steer: -1 left .. +1 right.
 import { clamp, damp, lerp, ASPHALT, RAIL, BANK } from './track.js';
+import { stepAir, drop, airborne, airtime } from './air.js';
 
 export const P = {
   g: 9.81,
@@ -29,6 +30,7 @@ export function newRide(track) {
     crashed: 0, finished: false, offRoad: false,
     chain: 0, pot: 0, hold: 0, bestChain: 0, near: new Set(),     // combo: tricks linked, points waiting, seconds left
     pace: 1, bold: 1, line: LANE_CENTRE, draft: 0, charge: 0, boost: 0,           // boost: seconds left of a slingshot
+    h: 0, vh: 0, on: null, ramp: null, above: null, paid: false, stunt: 0, spun: 0, takes: 1, want: 0, did: [], lately: [], wish: 0, jumpWait: 0,   // off the ground, see air.js
     tank: 1, nitro: 0,                                  // booster: boosts in the tank, seconds left of this one
     // fighting (see fight.js). swing: seconds into a kick. load, kick, jolt: 0..1, for the pose
     swing: 0, landed: false, load: 0, kick: 0, kickSide: 1, kickAim: 0, tired: 0, balance: 1, sore: 0, shove: 0, jolt: 0, joltSide: 1,
@@ -52,6 +54,7 @@ function bank(q, events) {
 export function step(q, input, dt, track, cars = []) {
   const events = [];
   if (q.finished) {                                    // roll out
+    drop(q, dt);
     q.v = Math.max(0, q.v - 4.5 * dt); q.nitro = q.boost = 0;
     q.psi = damp(q.psi, 0, 3, dt); q.d = damp(q.d, q.line, 1, dt);
     q.s = Math.min(track.length - 60, q.s + q.v * dt);
@@ -61,7 +64,7 @@ export function step(q, input, dt, track, cars = []) {
   q.time += dt;
 
   if (q.crashed > 0) {                                 // sliding on the tarmac, then back on
-    q.crashed -= dt;
+    q.crashed -= dt; drop(q, dt);
     q.v = Math.max(0, q.v - 13 * dt);
     q.s += q.v * dt;
     q.d = clamp(q.d, -RAIL + .8, BANK - .6);
@@ -74,14 +77,14 @@ export function step(q, input, dt, track, cars = []) {
 
   // body position
   q.steer = damp(q.steer, input.steer, input.steer ? 7 : 9, dt);
-  const wantSlide = input.slide && q.v > P.minSlide;
+  const air = airborne(q), wantSlide = input.slide && q.v > P.minSlide && !air;
   if (wantSlide && q.slide < .05) {
     q.slideDir = Math.sign(input.steer || Math.round(q.steer) || track.curvature(q.s + 12) || 1);
   } else if (wantSlide && input.steer) q.slideDir = Math.sign(input.steer);
   q.slide = clamp(q.slide + (wantSlide ? 4.2 : -3.4) * dt, 0, 1);
   q.tuck = damp(q.tuck, input.up && !wantSlide && q.v > 7 ? 1 : 0, 5, dt);
-  q.push = damp(q.push, input.up && q.v <= 7 ? 1 : 0, 8, dt);
-  q.brake = damp(q.brake, input.down ? 1 : 0, 8, dt);
+  q.push = damp(q.push, input.up && q.v <= 7 && !air ? 1 : 0, 8, dt);
+  q.brake = damp(q.brake, input.down && !air ? 1 : 0, 8, dt);
 
   // forwards: gravity along the slope against air, wheels, slides and gravel
   q.offRoad = Math.abs(q.d) > ASPHALT;
@@ -91,14 +94,14 @@ export function step(q, input, dt, track, cars = []) {
   if (q.nitro > 0) { q.nitro = Math.max(0, q.nitro - dt); a += P.nitro; }
   a -= P.scrub * q.slide + 5 * q.brake;
   a += 2.8 * q.push;
-  if (q.offRoad) a -= 3 + q.v * .28;
+  if (q.offRoad && !air) a -= 3 + q.v * .28;
   q.v = Math.max(1.2, q.v + a * dt);
   q.topSpeed = Math.max(q.topSpeed, q.v);
 
   // sideways: how fast you can turn is grip divided by speed
   const cap = lerp(P.grip * lerp(1, P.tuckGrip, q.tuck), P.slideGrip, q.slide) * (q.offRoad ? .7 : 1);
   const yawCap = Math.min(P.yawMax, cap / Math.max(q.v, 1));
-  const yaw = q.steer * yawCap;
+  const yaw = air ? 0 : q.steer * yawCap;                // nothing to steer against in the air
   const k = track.curvature(q.s);
   const ds = q.v * Math.cos(q.psi) / Math.max(.3, 1 - k * q.d);
   const hold = 1 - Math.min(1, Math.abs(q.steer) * 2);  // hands off: board drifts back to straight
@@ -107,6 +110,8 @@ export function step(q, input, dt, track, cars = []) {
   q.s += ds * dt;
   q.d += q.v * Math.sin(q.psi) * dt;
   q.lean = damp(q.lean, clamp(yaw * q.v / P.g, -1.1, 1.1), 8, dt);
+
+  events.push(...stepAir(q, input, dt, track, cars)); if (q.crashed) return events;
 
   // slide scoring, banked when the slide ends
   if (q.slide > .5 && !q.offRoad) {
@@ -127,7 +132,7 @@ export function step(q, input, dt, track, cars = []) {
   if (q.d < lo || q.d > hi) {
     const hit = Math.abs(q.v * Math.sin(q.psi));
     q.d = clamp(q.d, lo, hi);
-    if (hit > P.crashSide) return events.concat(knock(q, q.d < 0 ? 'rail' : 'bank'));
+    if (hit > P.crashSide && !q.h) return events.concat(knock(q, q.d < 0 ? 'rail' : 'bank'));
     if (hit > .8) events.push({ type: 'scrape' });
     q.psi = (q.d < 0 ? 1 : -1) * Math.min(.12, Math.abs(q.psi) * .4);
     q.v *= hit > .8 ? .86 : 1;
@@ -135,8 +140,8 @@ export function step(q, input, dt, track, cars = []) {
 
   // traffic
   for (const c of cars) {
-    const gap = Math.abs(c.s - q.s), side = Math.abs(c.d - q.d);
-    if (gap < CAR.halfLen + .4 && side < CAR.halfWid + .3) return events.concat(knock(q, 'car'));
+    const gap = Math.abs(c.s - q.s), side = Math.abs(c.d - q.d); if (c === q.on || c === q.above) continue;
+    if (!airborne(q) && gap < CAR.halfLen + .4 && side < CAR.halfWid + .3) return events.concat(knock(q, 'car'));
     if (!q.near.has(c) && gap < CAR.halfLen && side < CAR.halfWid + 1.5) {
       q.near.add(c); trick(q, COMBO.near);
       events.push({ type: 'near', pts: COMBO.near });
@@ -203,5 +208,6 @@ export function autopilot(q, track, cars = [], riders = []) {
   const steer = clamp(need / Math.min(P.yawMax, P.grip / Math.max(q.v, 1)), -1, 1);
   const safe = tight > .004 ? Math.sqrt(P.grip * .8 / tight) * q.bold : 99;
   const slide = Math.abs(k) > .008 && q.v > safe * .95 && Math.sign(steer) === Math.sign(k);
-  return { steer: slide ? steer * .75 : steer, up: !block && q.v < safe, down: !!block || (!slide && q.v > safe * 1.3), slide };
+  const jump = q.h > 0 && !q.stunt && !q.did.length && airborne(q) && airtime(q) > .95;   // thrown up by a ramp: time to show off
+  return { steer: slide ? steer * .75 : steer, ...(jump && { jump }), up: !block && q.v < safe, down: !!block || (!slide && q.v > safe * 1.3), slide };
 }

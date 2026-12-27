@@ -16,12 +16,16 @@ Pick one of six riders and one of six roads (Coast, Mountains, Sunset Point, Pal
 | ↓ (or S) | foot brake |
 | Space | slide: turns much tighter, burns speed, scores |
 | F | swing your weapon at the rider beside you, left or right |
+| J (or C) | jump: over a car or onto its roof. In the air: a kickflip, or a spin with ← → held |
+| Space, ↓ in the air | board grab, backflip |
 | E | boost: two seconds of hard push, one from the tank |
 | R / P / M / N / G | restart / pause / all sound / music / ghost |
 
 Tucking is fastest but turns worst, so stand up or slide for the marked bends. 
 
 - **Rivals:** five other skaters ride the same physics. Tuck in behind one to fill the slipstream bar, then pull out for a boost.
+- **Jumping:** a jump takes a second and clears a car. Come down on a roof and you ride along on it, and can jump off again. Each car pays once for each. Wooden ramps near the edges of the road throw you up by themselves, further the faster you are; rivals take them too. High above someone, neither of you can hit the other.
+- **Stunts:** kickflip 100, grab 150, spin 200, backflip 400, counted when you land. Several in one jump add up; repeating the same one pays less each time. Land in the middle of one and you fall. They fill the booster too.
 - **Fighting:** a hit shoves a rival, slows them and costs them balance. Lose it all, or get shoved into the rail, and they go down. Rivals you hit come after you and hit back; Theo and Remy may start it. Missing costs speed, and you cannot swing mid-slide.
 - **Combos in a fight:** hits within about two seconds of each other follow quicker, and the third is your rider's finisher: it hurts most, shoves hardest and stops a swing that is on its way. Three dots above your balance count them. Missing or being hit starts you over.
 - **Blocking:** a rival's weapon flashes just before it lands. Swing then and you throw it back: no harm to you, they stagger for a moment, and your next hits hurt half as much again. Or simply steer away.
@@ -54,6 +58,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 
 - `src/track.js`: the road, the land and where every prop goes. `src/courses.js`: the roads themselves (`COURSES`: segments, canisters, and for the seaside roads `places`, the kind of land on the left and right from each point on, `arches` and `falls`). `src/scenery.js`: the mountain's pines and petals. `src/shore.js`: what Sunset Point, Palm Island and Green Cliffs have: shallows and surf, palms, flowers, sheep, gulls.
 - `src/physics.js`: the ride. Every tuning number is in `P` at the top.
+- `src/air.js`: jumping, roofs, ramps and stunts (tuning numbers in `J`, `RAMP` and `STUNTS`; the ramps lie where `src/courses.js` says).
 - `src/race.js`: rivals (`FIELD` sets how good each one is), slipstream, overtakes. `src/fight.js`: hits, balance and grudges (tuning numbers in `F`, `WEAPON`, `COMBO` and `BLOCK`). `src/boost.js`: the tank. `src/ghost.js`: recording and replaying a run.
 - `server/rooms.js`: rooms, names, reconnecting. `server/shared.js`: what all racers share (cars, rivals, canisters, whether hits land, places). `src/net.js`: a device's side of that. `src/wire.js`: a rider as a short message. `src/lobby.js`: the Race friends screen.
 - `src/tuna.js` and `assets/land/`: Tuna Canyon Road in California, a road that really exists: its line, heights, air photo and scanned ground. `tools/bake_road.py` makes them. `src/land.js` cuts the road into the real hills and places the plants; `src/canyon.js` draws them.
@@ -85,7 +90,7 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 
 ## How riders move
 
-Nothing is a recorded animation. `src/rider.js` poses the body from the state of the ride, and `src/motion.js` gives it weight: hips, chest, head and hands follow on springs, knees take the bumps, a push is a full stride, a blow throws the body and it finds its balance again, and a fall is a body tumbling along the road by itself, different every time, before they get up and step back on. It is only for the eye: races are decided in `src/physics.js` and `src/fight.js`.
+Nothing is a recorded animation. `src/rider.js` poses the body from the state of the ride, and `src/motion.js` gives it weight: hips, chest, head and hands follow on springs, knees take the bumps, a push is a full stride, a jump springs from the knees and the legs take the landing, a blow throws the body and it finds its balance again, and a fall is a body tumbling along the road by itself, different every time, before they get up and step back on. It is only for the eye: races are decided in `src/physics.js` and `src/fight.js`.
 
 ## The picture
 

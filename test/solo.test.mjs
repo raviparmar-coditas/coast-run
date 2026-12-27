@@ -1,4 +1,5 @@
 // Solo play must not change when shared races do. Compares whole races with a recording.
+// Recorded before there were ramps, so ridden without them.
 // After a change to solo that is meant:  RECORD=1 node --test test/solo.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +10,7 @@ import { makeRivals, stepRace } from '../src/race.js';
 import { target } from '../src/fight.js';
 import { placeCans } from '../src/boost.js';
 
-const file = new URL('./solo.json', import.meta.url), track = buildTrack(), DT = 1 / 120;
+const file = new URL('./solo.json', import.meta.url), track = { ...buildTrack(), ramps: [] }, DT = 1 / 120;
 function race(seed) {
   const rand = mulberry(seed), q = newRide(track), rivals = makeRivals(track, rand), cars = [], cans = placeCans(track), all = [q, ...rivals], news = {}, at = [];
   for (let i = 0; i < 300 / DT && all.some(a => !a.finished); i++) {

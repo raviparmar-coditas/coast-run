@@ -2,12 +2,13 @@
 import { ruled } from './race.js';
 import { newRide, knock, trick } from './physics.js';
 import { damp } from './track.js';
+import { STUNTS } from './air.js';
 import { F, COMBO, BLOCK, strike, chained, blocks, stagger, parry } from './fight.js';
 import { fill, earn, placeCans } from './boost.js';
 import { pack, unpack, ahead } from './wire.js';
 
 const SEND = .05, LATE = .15, BLEND = 20, JUMP = 8, RETRY = 1, GIVE_UP = 12;
-const SMOOTH = ['psi', 'lean', 'steer', 'tuck', 'slide', 'push', 'brake', 'load', 'kick', 'kickAim', 'jolt'], PLAIN = ['v', 'slideDir', 'crashed', 'kickSide', 'joltSide', 'balance', 'shove', 'nitro', 'mercy', 'form', 'open', 'swing'];
+const SMOOTH = ['psi', 'lean', 'steer', 'tuck', 'slide', 'push', 'brake', 'load', 'kick', 'kickAim', 'jolt'], PLAIN = ['v', 'slideDir', 'crashed', 'kickSide', 'joltSide', 'balance', 'shove', 'nitro', 'mercy', 'form', 'open', 'swing', 'vh', 'stunt'];
 
 // track: the road, or a function that gives the road with a certain name.
 // on(kind, message): 'seat', 'room', 'err', 'grid', 'over', 'shut', 'lost', 'back'. now: seconds, any starting point.
@@ -54,7 +55,7 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
     net.cars.splice(0, net.cars.length, ...m.cars.map(c => ({ ...c, from: c.s, at: m.at })));
     if (!same) {
       net.cans = placeCans(track); inbox = []; race = { goAt: m.goAt, me, sim: m.goAt };
-      net.views = m.riders.filter(r => r !== me && !r.left).map(r => Object.assign(newRide(track), { id: r.id, name: r.name, kit: r.kit, who: r.who, ai: r.ai, s: r.s, d: r.d, ahead: r.s > me.s, beaten: false, es: 0, ed: 0, at: m.goAt, finished: r.finished, time: r.time, ...r.ai && ruled(m.level) }));
+      net.views = m.riders.filter(r => r !== me && !r.left).map(r => Object.assign(newRide(track), { id: r.id, name: r.name, kit: r.kit, who: r.who, ai: r.ai, s: r.s, d: r.d, ahead: r.s > me.s, beaten: false, es: 0, ed: 0, eh: 0, at: m.goAt, finished: r.finished, time: r.time, ...r.ai && ruled(m.level) }));
       for (const v of net.views) v.raw = { ...v };
     }
     for (const i of m.taken) net.cans[i].taken = true;
@@ -67,7 +68,7 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
       const v = net.views.find(x => x.id === id); if (!v) continue;
       v.away = !!away; if (at <= v.at) continue;
       const raw = unpack(list); if (!raw) continue;
-      const old = ahead(v.raw, t - v.at, track), p = ahead(raw, t - at, track); v.raw = raw; v.at = at;
+      const old = ahead(v.raw, t - v.at, track), p = ahead(raw, t - at, track); v.eh += (old.h ?? v.raw.h) - (p.h ?? raw.h); v.raw = raw; v.at = at;
       v.es += old.s - p.s; v.ed += old.d - p.d; if (Math.hypot(v.es, v.ed) > JUMP) v.es = v.ed = 0;     // both guesses are for this very moment; the difference is blended away below
     }
   }
@@ -92,7 +93,7 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
     for (const c of net.cars) c.s = c.from + c.v * (s - c.at);
     const fade = Math.exp(-BLEND * dt);
     for (const v of net.views) {
-      const p = s < race.goAt ? v.raw : ahead(v.raw, s - v.at, track); v.es *= fade; v.ed *= fade; v.s = p.s + v.es; v.d = p.d + v.ed;
+      const p = s < race.goAt ? v.raw : ahead(v.raw, s - v.at, track); v.es *= fade; v.ed *= fade; v.s = p.s + v.es; v.d = p.d + v.ed; v.eh *= fade; v.h = Math.max(0, (p.h ?? v.raw.h) + v.eh); v.spun = v.raw.stunt ? Math.min(1, v.raw.spun + Math.max(0, s - v.at) / STUNTS[Math.abs(v.raw.stunt)].secs) : 0;
       for (const k of PLAIN) v[k] = v.raw[k];
       for (const k of SMOOTH) v[k] = damp(v[k], v.raw[k], 22, dt);
     }

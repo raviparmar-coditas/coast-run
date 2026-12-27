@@ -4,6 +4,7 @@
 // line: instead of segments, a road that really exists, baked by tools/bake_road.py.
 // places: from here on, the land is like this on the left and on the right (kinds are in track.js); before the first one it is sea left, hill right.
 // arches: [from, to] the road goes through rock: a tunnel if long. falls: [s, side] water comes down beside the road.
+// ramps: [s, d] of the wooden ramps. At the edges, on straights, with room to land.
 // cans: [s, d] of the blue canisters. Each lies at the start of a straight, so there is room to use it. Below zero is the oncoming lane.
 import { TUNA } from './tuna.js';
 
@@ -18,7 +19,7 @@ export const COURSES = {
       [90, 0, .08], [90, 70, .07], [170, 0, .05],
       [140, -130, .02], [160, 0, .02], [160, 140, .02], [200, 0, .02],
     ],
-    cans: [[290, -1.9], [470, 3.3], [1130, 1.6], [1512, 3.3], [1760, 2.6], [1930, -1.9]],
+    cans: [[290, -1.9], [470, 3.3], [1130, 1.6], [1512, 3.3], [1760, 2.6], [1930, -1.9]], ramps: [[448, 3.7], [770, -3.7], [1200, 3.7], [1700, -3.7], [1926, 3.7]],
   },
   mountain: {
     name: 'Mountains', about: 'Misty pines, steep and twisty', lift: 150,
@@ -31,7 +32,7 @@ export const COURSES = {
       [90, 80, .10], [80, 0, .10], [80, -55, .10], [170, 0, .06],
       [140, 130, .02], [160, 0, .02], [160, -140, .02], [200, 0, .02],
     ],
-    cans: [[320, 3.3], [545, -1.9], [830, 1.6], [1190, 3.3], [1560, 2.6], [1835, -1.9]],
+    cans: [[320, 3.3], [545, -1.9], [830, 1.6], [1190, 3.3], [1560, 2.6], [1835, -1.9]], ramps: [[480, 3.7], [760, -3.7], [1230, 3.7], [1686, -3.7], [2000, 3.7]],
   },
   sunset: {
     name: 'Sunset Point', about: 'A ridge with the sea on both sides, then right round the bay', lift: 9,
@@ -42,7 +43,7 @@ export const COURSES = {
       [140, -160, .02], [160, 0, .02], [160, 160, .02], [200, 0, .02],
     ],
     places: [[415, 'fall', 'fall'], [915, 'cliff', 'rise'], [1290, 'fall', 'rise'], [1625, 'rise', 'fall'], [2085, 'fall', 'fall']], arches: [[628, 642], [2042, 2054]],
-    cans: [[455, 2.6], [806, -1.9], [1246, 3.3], [1622, 1.6], [1962, 2.6], [2268, -1.9]],
+    cans: [[455, 2.6], [806, -1.9], [1246, 3.3], [1622, 1.6], [1962, 2.6], [2268, -1.9]], ramps: [[268, 3.7], [520, -3.7], [1250, -3.7], [1650, 3.7], [2000, -3.7]],
   },
   island: {
     name: 'Palm Island', about: 'Jungle, a waterfall gorge, then out across the lagoon', lift: 4.7,
@@ -53,7 +54,7 @@ export const COURSES = {
       [140, 160, .012], [160, 0, .012], [160, -160, .012], [200, 0, .012],
     ],
     places: [[70, 'flat', 'flat'], [585, 'wall', 'wall'], [728, 'fall', 'rise'], [1105, 'cliff', 'rise'], [1530, 'fall', 'fall']], falls: [[640, 1], [682, -1], [1050, 1]], arches: [[1318, 1330]],
-    cans: [[322, 2.6], [596, -1.9], [882, 3.3], [1022, 1.6], [1562, 2.6], [1890, -1.9]],
+    cans: [[322, 2.6], [596, -1.9], [882, 3.3], [1022, 1.6], [1562, 2.6], [1890, -1.9]], ramps: [[336, 3.7], [1048, -3.7], [1700, 3.7], [2000, -3.7]],
   },
   cliffs: {
     name: 'Green Cliffs', about: 'The dragon’s back, a tunnel through the rock and a deep gorge', lift: 58,
@@ -64,11 +65,11 @@ export const COURSES = {
       [140, 160, .02], [160, 0, .02], [160, -160, .02], [200, 0, .02],
     ],
     places: [[290, 'cliff', 'cliff'], [650, 'cliff', 'rise'], [962, 'wall', 'wall'], [1130, 'cliff', 'rise'], [1590, 'wall', 'wall'], [1970, 'cliff', 'cliff']], arches: [[468, 480], [985, 1110], [1740, 1752]],
-    cans: [[372, -1.9], [520, 3.3], [956, 1.6], [1306, 2.6], [1606, -1.9], [2060, 3.3]],
+    cans: [[372, -1.9], [520, 3.3], [956, 1.6], [1306, 2.6], [1606, -1.9], [2060, 3.3]], ramps: [[420, 3.7], [1296, -3.7], [1550, 3.7], [2010, -3.7]],
   },
   tuna: {
     name: 'Tuna Canyon', about: 'A real road in California, steep and twisty, down to the sea', line: TUNA,
-    cans: [[446, 2.6], [1010, 3.3], [1190, -1.9], [1360, 1.6], [1700, 2.6], [2145, 1.6]],
+    cans: [[446, 2.6], [1010, 3.3], [1190, -1.9], [1360, 1.6], [1700, 2.6], [2145, 1.6]], ramps: [[1060, 3.7], [1160, -3.7], [1400, -3.7], [2272, 3.7]],
   },
 };
 export const AFTER_FINISH = 4;

@@ -42,6 +42,9 @@ const POSES = {
   toe: { p: [-.13, .68, -.02], t: [-.34, 1, .30], hip: -1.95, chest: -1.25, L: [.10, 1.28, .66], R: [-.72, .34, -.16] },
   brake: { p: [.05, .90, -.10], t: [-.05, 1, -.02], hip: -.8, chest: -.5, L: [.46, 1.08, .20], R: [-.44, 1.06, -.10] },
   rise: { p: [.06, .52, -.20], t: [-.26, .84, .62], hip: -.95, chest: -.70, L: [.10, .66, .52], R: [-.44, .12, .16] },          // back on the board after a fall: low, one hand on the road
+  air: { p: [.03, .66, -.05], t: [-.16, 1, .26], hip: -1.05, chest: -.62, L: [.60, 1.06, .34], R: [-.52, 1.10, -.36] },          // off the ground: knees up, arms out
+  grab: { p: [.10, .47, -.07], t: [-.62, .80, .28], hip: -1.35, chest: -1.10, L: [-.16, .15, .10], R: [-.10, 1.16, -.62] },     // one hand on the edge of the board
+  ball: { p: [.03, .54, -.06], t: [-.10, .62, .78], hip: -.90, chest: -.45, L: [.26, .52, .34], R: [-.26, .52, .26] },          // small, to turn over quickly
   castAhead: { p: [.03, .78, -.04], t: [-.06, 1, .42], hip: -.55, chest: -.12, L: [.13, 1.24, .70], R: [-.11, 1.22, .68] },   // both palms at whoever is ahead
   castL: { p: [-.04, .80, -.04], t: [-.16, 1, .10], hip: -.30, chest: .75, L: [.74, 1.26, .16], R: [.62, 1.20, .02] },          // ...or at your side
   castR: { p: [.08, .80, -.04], t: [.16, 1, .10], hip: -1.45, chest: -1.55, L: [-.60, 1.22, .20], R: [-.74, 1.26, .04] },
@@ -52,8 +55,8 @@ const blend = (a, b, t) => t <= 0 ? a : Object.fromEntries(Object.keys(a).map(k 
 // colours: { wheel, … } by material, ghost: true }
 export function makeRider(models, look = {}) {
   const who = CAST[look.who ?? 'riko'], riderModel = clone(models[look.who ?? 'riko']), boardModel = models.board.clone(true);   // the originals stay in their rest pose
-  const root = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
-  root.add(board, body); body.add(riderModel);
+  const root = new THREE.Group(), whole = new THREE.Group(), body = new THREE.Group(), board = boardModel, paint = {};   // paint: this rider's own materials by name
+  root.add(whole); whole.add(board, body); body.add(riderModel);       // whole: rider and board, turned over together in a stunt
   const weapon = arm(who.weapon, body, look.kit ?? who.own, who.arc);
   const ghost = look.ghost && new THREE.MeshStandardMaterial({ color: 0x4fc3f0, emissive: 0x1f8fc8, emissiveIntensity: .6, transparent: true, opacity: .55, roughness: .4 });
   root.traverse(o => {
@@ -84,7 +87,7 @@ export function makeRider(models, look = {}) {
 
   // the opening (show.js) is told from where the camera stands: right, up, towards it
   const near = facing(FACING), right = V(near.z, 0, -near.x), seen = (a, k = 1) => V(0, a[1] * k, 0).addScaledVector(right, a[0] * k).addScaledVector(near, a[2] * k), was = Q();
-  const s = { show: 0, act: null, down: false, falls: (look.who ?? '').length, limp: 0, rise: 0, yaw: 0, roll: 0, bob: 0, v: 0, acc: 0, jolt: 0, step: 0, road: 0, next: 9, hop: 0, at: V(0, 0, 0), glide: V(0, 0, 0) };
+  const s = { show: 0, act: null, down: false, falls: (look.who ?? '').length, limp: 0, rise: 0, h: 0, vh: 0, air: 0, nose: 0, yaw: 0, roll: 0, bob: 0, v: 0, acc: 0, jolt: 0, step: 0, road: 0, next: 9, hop: 0, at: V(0, 0, 0), glide: V(0, 0, 0) };
   const hipS = spring(2.7, .55), torsoS = spring(2.1, .48), yawS = spring(2.4, .72, 2), headS = spring(3.0, .75, 2), handS = [spring(3.1, .52), spring(3.1, .52)];      // heavy parts answer late, light ones quickly
   const home = Object.fromEntries(Object.entries(rest).map(([n, b]) => [n, b.p.toArray()])), doll = ragdoll(home), stray = loose(), limp = {}, CORE = ['hips', 'spine', 'chest', 'neck', 'head', ...['thigh', 'shin', 'foot', 'upperarm', 'forearm', 'hand'].flatMap(n => [n + 'L', n + 'R'])];
   const P3 = n => V(...doll.at[n]), axis = V(0, 0, 0);
@@ -102,7 +105,13 @@ export function makeRider(models, look = {}) {
     const dv = q.v - s.v; s.v = q.v; s.acc = damp(s.acc, crash || Math.abs(dv) > 2.5 ? 0 : clamp(dv / Math.max(dt, .004), -9, 9), 9, dt);
     const hit = (q.jolt ?? 0) > s.jolt + .25 ? (q.joltSide ?? 1) : 0; s.jolt = q.jolt ?? 0;
     if (hit && !crash) { hipS.kick(-hit * 3.4, -1.9, -.5); torsoS.kick(-hit * 13, -1.0, -2.2); yawS.kick(hit * 5, hit * 11); headS.kick(-hit * 13, -1.5); handS[0].kick(-hit * 4, hit > 0 ? 5 : 7, -1); handS[1].kick(-hit * 4, hit > 0 ? 7 : 5, -1); }
-    s.road += q.v * dt; s.hop = damp(s.hop, 0, 16, dt);
+    // off the ground: spring up, knees to the chest, reach for the road, and let the legs take the landing
+    const h = q.h ?? 0, vh = dt > 0 ? (h - s.h) / dt : 0, fly = h > .02 && !q.on && !q.ramp && !crash && (h !== s.h || s.vh !== 0), fell = s.vh < -1.5 && vh > s.vh + 1.2 && !fly ? Math.min(8, -s.vh) : 0;
+    if (fly && s.air < .05 && vh > 2) { hipS.kick(0, 1.4, 0); torsoS.kick(0, 0, -1.4); for (const k of handS) k.kick(0, 4.5, 0); s.nose = 1; }
+    if (fell && !crash) { hipS.kick(0, -.42 * fell, 0); torsoS.kick(0, 0, .34 * fell); for (const k of handS) k.kick(0, -.75 * fell, 0); }
+    s.h = h; s.vh = vh; s.air = damp(s.air, fly ? 1 : 0, fly ? 13 : 16, dt); s.nose = damp(s.nose, 0, 7, dt); const tuck = s.air * (.35 + .65 * (1 - clamp(Math.abs(vh) / 7.6, 0, 1)));
+    const stunt = crash ? 0 : q.stunt ?? 0, kind = Math.abs(stunt), done = stunt ? clamp(q.spun ?? 0, 0, 1) : 0, turned = done * done * (3 - 2 * done) * .6 + done * .4, busy = stunt ? clamp(Math.min(done * 6, (1 - done) * 5), 0, 1) : 0;
+    if (h < .02) s.road += q.v * dt; s.hop = damp(s.hop, 0, 16, dt);
     if (s.road > s.next) { const k = clamp(q.v / 20, 0, 1) * (.5 + .5 * Math.sin(s.next * 7.3) ** 2); s.next = s.road + 7 + 16 * Math.sin(s.next * 3.1) ** 2; if (!crash) { s.hop = .016 * k; hipS.kick(0, -.62 * k, 0); torsoS.kick(0, 0, .5 * k); for (const h of handS) h.kick(0, -.7 * k, 0); } }      // a crack in the tarmac: the knees take it
     if (crash && !s.down) {                    // off the board: from exactly how they stood, with the speed they had
       root.updateMatrixWorld(true); const from = {}; for (const n of Object.keys(doll.at)) from[n] = root.worldToLocal(bones[n].getWorldPosition(V(0, 0, 0))).toArray();
@@ -119,6 +128,7 @@ export function makeRider(models, look = {}) {
 
     let P = blend(blend(blend(POSES.ride, POSES.push, q.push), POSES.brake, q.brake), POSES.tuck, q.tuck);
     P = blend(P, q.slideDir < 0 ? POSES.heel : POSES.toe, clamp(q.slide * 1.1, 0, 1));
+    if (s.air > .01) P = blend(P, POSES.air, tuck); if (busy) P = blend(P, kind === 3 ? POSES.grab : kind === 4 ? POSES.ball : POSES.air, busy);
     if (s.rise > .01) P = blend(P, POSES.rise, s.rise * s.rise * (3 - 2 * s.rise));
     const kicker = q.kickSide > 0 ? 1 : 0, jolt = (q.jolt ?? 0) * (q.joltSide ?? 1);
     const swing = weapon.step(q, dt), up = swing.up, daze = clamp(q.open ?? 0, 0, 1) * (crash ? 0 : 1);
@@ -134,7 +144,8 @@ export function makeRider(models, look = {}) {
 
     // board: yaws in a slide, tilts into the turn
     const tilt = clamp(q.lean, -1, 1) * .16 * (1 - q.slide) + q.slide * q.slideDir * .05;
-    board.rotation.set(0, s.yaw, tilt, 'YXZ'); board.position.set(0, 0, 0); board.rotation.z += Math.sin(t * 17) * .006 * clamp(q.v / 20, 0, 1) * (1 - on);
+    board.rotation.set(0, s.yaw, tilt, 'YXZ'); board.position.set(0, 0, 0); board.rotation.z += Math.sin(t * 17) * .006 * clamp(q.v / 20, 0, 1) * (1 - on) * (1 - s.air);
+    board.rotation.x = -.42 * s.nose * s.air + clamp(-vh / 9, -.1, .16) * s.air; if (kind === 3) { board.rotation.z += .38 * busy; board.rotation.y += .30 * busy; }
     const onDeck = v => { v.applyEuler(board.rotation); v.y += s.hop; return v; };
 
     const pelvis = V(...P.p); pelvis.y += buzz + crouch - .075 * drive; pelvis.x -= q.lean * .16 * (1 - q.slide) - .03 * drive; pelvis.z += .07 * drive - .03 * swingArm; pelvis.x += shift * .014 * slow; pelvis.z += Math.sin(t * .61) * .016 * slow;
@@ -163,6 +174,7 @@ export function makeRider(models, look = {}) {
       let footYaw = s.yaw + (front ? -.95 : -1.42), lift = 0;
       if (front && pushing > .02) footYaw = lerp(footYaw, -.38, pushing);
       if (!front && pushing > .02) { foot.lerp(V(-.21 - .03 * drive, leg.y, leg.z), Math.min(1, pushing * 1.15)); footYaw = lerp(footYaw, -.10, pushing); lift = leg.toe * .95 * pushing; }      // the back foot kicks the road away
+      if (kind === 1) foot.add(axis.set(front ? .04 : -.02, .20, front ? .03 : -.03).multiplyScalar(busy));                       // feet clear of the board while it turns
       if (!front && q.brake > .02) { foot.lerp(V(-.26, .015, .02), q.brake); footYaw = lerp(footYaw, -.05, q.brake); }
       const footQ = Q().setFromEuler(new THREE.Euler(lift, footYaw, 0, 'YXZ'));
       const ankle = foot.clone().add(V(0, rest['foot' + k].p.y, 0).applyQuaternion(footQ));
@@ -176,7 +188,7 @@ export function makeRider(models, look = {}) {
       const hand = V(...P[k]); hand.y += buzz * 2 + crouch; hand.x -= q.lean * .20 * (1 - q.slide) + jolt * .10; hand.y += Math.abs(jolt) * .10;
       const inside = clamp(front ? -q.lean : q.lean, -1, 1) * (1 - q.slide) * (1 - q.tuck) * free; hand.y -= inside * .13; hand.x += (front ? 1 : -1) * Math.max(0, -inside) * .10;                // one arm down into the turn, the other out for balance
       hand.z += (front ? 1 : -.6) * swingArm * .24; hand.y += Math.abs(swingArm) * .04;
-      const low = s.rise * s.rise, ground = low > .02 && axis.copy(hand).clone(); if (!act) weapon.wrist(i, q, hand); if (ground) hand.lerp(ground, low * (1 - up));
+      const low = s.rise * s.rise, ground = low > .02 && axis.copy(hand).clone(), grab = kind === 3 && front && hand.clone(); if (!act) weapon.wrist(i, q, hand); if (ground) hand.lerp(ground, low * (1 - up)); if (grab) hand.lerp(grab, busy);
       if (daze) hand.add(V((i ? -.16 : .16) * daze + Math.sin(t * 13 + i * 2) * .14 * daze, (.30 + Math.cos(t * 12 + i * 3) * .22) * daze, .12 * daze));   // thrown off balance: arms out, rowing
       const tight = Math.max(on, clamp(up * 2.5, 0, 1)), loosely = tight > .98 || dt > .09 ? (handS[i].set(hand.toArray()), null) : handS[i].step(hand.toArray(), dt, [0, 0, -s.acc * 3.2]);
       if (loosely) hand.lerp(axis.set(loosely[0], Math.max(.06, loosely[1]), loosely[2]), 1 - tight);                              // arms swing after the body; a blow is always exact
@@ -223,6 +235,10 @@ export function makeRider(models, look = {}) {
       const [turns, high] = FINISHER[who.weapon], k = clamp(swing.since / .55, 0, 1), about = -q.kickSide * turns * Math.PI * 2 * (1 - (1 - k) ** 2), hop = Math.sin(k * Math.PI) * high;
       body.rotation.y += about; body.position.y += hop; board.rotation.y += about; board.position.y += hop * .97;
     }
+    if (kind === 1) { const roll = turned * Math.PI * 2; board.rotation.z += roll; board.position.x += .08 * Math.sin(roll); board.position.y += .08 * (1 - Math.cos(roll)); }
+    whole.rotation.set(0, 0, 0); whole.position.set(0, 0, 0);
+    if (kind === 2) whole.rotation.y = -Math.sign(stunt) * turned * Math.PI * 2;
+    if (kind === 4) { const a = -turned * Math.PI * 2, high = .62; whole.rotation.x = a; whole.position.set(0, high * (1 - Math.cos(a)), -high * Math.sin(a)); }      // round the middle of the body, not the wheels
     body.position.add(s.glide); board.position.add(s.glide); board.position.y += s.hop;
     if (s.limp > 0) {                          // the board got away; it is back under them as they stand up
       const w = s.limp; body.rotation.z *= 1 - w; board.position.lerp(axis.set(...stray.at), w); const near0 = a => Math.atan2(Math.sin(a), Math.cos(a)); board.rotation.set(near0(stray.turn[0]) * w, lerp(board.rotation.y, near0(stray.turn[1]), w), lerp(board.rotation.z, near0(stray.turn[2]), w));

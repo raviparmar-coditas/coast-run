@@ -520,6 +520,18 @@ export function makeCan() {
   g.add(spin, ring); return g;
 }
 
+// A wooden ramp, its foot at the origin: planks across a frame, with a painted lip you can see from far away.
+export function makeRamp({ long, tall, wide }) {
+  const g = new THREE.Group(), grain = canvas(256, 256, (c, w) => { c.fillStyle = '#b98d5c'; c.fillRect(0, 0, w, w); for (let i = 0; i < 420; i++) { const y = Math.random() * w; c.strokeStyle = `rgba(${Math.random() < .5 ? '82,52,26' : '224,188,140'},${.05 + Math.random() * .14})`; c.lineWidth = .5 + Math.random() * 1.6; c.beginPath(); c.moveTo(0, y); c.bezierCurveTo(80, y + Math.random() * 6 - 3, 170, y + Math.random() * 6 - 3, w, y); c.stroke(); } for (let i = 0; i < 5; i++) { c.fillStyle = 'rgba(70,42,20,.35)'; c.beginPath(); c.ellipse(Math.random() * w, Math.random() * w, 7, 3, 0, 0, 7); c.fill(); } });
+  grain.colorSpace = THREE.SRGBColorSpace;
+  const wood = [0xffffff, 0xe6d5bd, 0xd2bb9b].map(color => new THREE.MeshStandardMaterial({ map: grain, color, roughness: .82 })), red = new THREE.MeshStandardMaterial({ map: grain, color: 0xff5a2a, roughness: .7, emissive: 0xff3a10, emissiveIntensity: .12 }), up = Math.atan2(tall, long), n = 15, step = Math.hypot(long, tall) / n;
+  const box = (w, h, l, m, x, y, z, rx = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), m); o.position.set(x, y, z); o.rotation.x = rx; o.castShadow = o.receiveShadow = true; g.add(o); };
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n; box(wide * 2 + (i * 7 % 3 - 1) * .03, .045, step - .014, i >= n - 2 || i === n - 5 ? red : wood[i * 5 % 3], 0, tall * t - .022, long * t, -up); }
+  for (const x of [-wide + .10, 0, wide - .10]) box(.07, .10, Math.hypot(long, tall) - .1, wood[2], x, tall / 2 - .085, long / 2, -up);      // what the planks lie on
+  for (const z of [.45, .72, .97]) { const y = tall * z - .10; for (const x of [-wide + .10, wide - .10]) box(.08, y + .06, .08, wood[1], x, y / 2 - .03, long * z - .03); box(wide * 2 - .2, .06, .05, wood[2], 0, y * .45, long * z - .03); }
+  return g;
+}
+
 // A name floating over a rider, the same size however far away they are.
 export function makeLabel(text, colour) {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d');

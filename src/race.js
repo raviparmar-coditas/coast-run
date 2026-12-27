@@ -4,6 +4,7 @@ import { clamp, damp } from './track.js';
 import { newRide, step, autopilot, trick } from './physics.js';
 import { chase, stepFight, fightOwn, fightRivals } from './fight.js';
 import { stepBoost } from './boost.js';
+import { apart } from './air.js';
 import { LEVELS, levelId } from './levels.js';
 
 export const NAMES = ['Kai', 'Mara', 'Juno', 'Theo', 'Remy'];
@@ -46,7 +47,7 @@ function sling(q, dt) {
 // How far a gets pushed sideways this step by riding shoulder to shoulder with b. b gets the opposite.
 function shoulder(a, b, dt) {
   const dd = a.d - b.d;
-  if (a.crashed || b.crashed || a.away || b.away || Math.abs(a.s - b.s) > 1.1 || Math.abs(dd) > .8) return 0;
+  if (a.crashed || b.crashed || a.away || b.away || apart(a, b) || Math.abs(a.s - b.s) > 1.1 || Math.abs(dd) > .8) return 0;
   // Two devices never quite agree where the riders are. Almost on the same spot, each could push its own rider the
   // same way for ever, so names decide who goes left. (Solo has no ids and needs none.)
   const left = a.id && b.id && Math.abs(dd) < .35 ? a.id < b.id : dd < 0;

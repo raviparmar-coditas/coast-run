@@ -25,7 +25,7 @@ export function makeAudio({ lite = false, music: wanted = true } = {}) {
       if (!ctx) return;
       const t = ctx.currentTime, v = paused ? 0 : q.v / 26, set = (p, x) => p.setTargetAtTime(x, t, .06);
       set(wind.g.gain, v * v * .55); set(wind.f.frequency, 350 + v * 750);
-      set(roll.g.gain, q.crashed > 0 ? 0 : Math.min(1, v * 1.6) * (wanted ? .3 : .5)); set(roll.f.frequency, 110 + v * 260 + (q.offRoad ? 500 : 0));       // the wheels rumble where the bass plays: they give way to it
+      set(roll.g.gain, q.crashed > 0 || q.h > .05 && !q.on ? 0 : Math.min(1, v * 1.6) * (wanted ? .3 : .5)); set(roll.f.frequency, 110 + v * 260 + (q.offRoad ? 500 : 0));       // the wheels rumble where the bass plays: they give way to it
       set(jet.g.gain, !paused && q.nitro > 0 ? .7 : 0);
       set(skid.g.gain, paused ? 0 : q.crashed > 0 ? Math.min(.3, q.v * .03) : q.slide * .34 * Math.min(1, v * 2)); set(skid.f.frequency, 1300 + v * 900);
     },
@@ -64,6 +64,16 @@ export function makeAudio({ lite = false, music: wanted = true } = {}) {
       if (!ctx) return;
       const { g, src } = chain('bandpass', 1100, .7), t = ctx.currentTime;
       g.gain.setValueAtTime(1.1, t); g.gain.exponentialRampToValueAtTime(.001, t + .13); src.stop(t + .15);
+    },
+    pop() {                                    // the tail of the board on the road
+      if (!ctx) return; const t = ctx.currentTime, { g, src } = chain('bandpass', 1900, 2.2), o = ctx.createOscillator(), h = ctx.createGain();
+      g.gain.setValueAtTime(1.3, t); g.gain.exponentialRampToValueAtTime(.001, t + .06); src.stop(t + .08);
+      o.type = 'triangle'; o.frequency.setValueAtTime(420, t); o.frequency.exponentialRampToValueAtTime(170, t + .06); h.gain.setValueAtTime(.5, t); h.gain.exponentialRampToValueAtTime(.001, t + .09); o.connect(h).connect(master); o.start(t); o.stop(t + .1);
+    },
+    land(hard) {                               // four wheels coming down. hard: 0..1
+      if (!ctx) return; const t = ctx.currentTime;
+      for (const [at, hz] of [[0, 900], [.035, 700]]) { const { g, src } = chain('bandpass', hz, 1.1); g.gain.setValueAtTime(.0001, t); g.gain.setValueAtTime(.5 + hard * .8, t + at); g.gain.exponentialRampToValueAtTime(.001, t + at + .11); src.stop(t + at + .14); }
+      const o = ctx.createOscillator(), h = ctx.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(48, t + .14); h.gain.setValueAtTime(.2 + hard * .4, t); h.gain.exponentialRampToValueAtTime(.001, t + .2); o.connect(h).connect(master); o.start(t); o.stop(t + .22);
     },
     thump() {
       if (!ctx) return;

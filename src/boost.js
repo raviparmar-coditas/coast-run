@@ -6,13 +6,13 @@ import { COURSES, courseId } from './courses.js';
 export const B = {
   max: 3, secs: 2,                                     // boosts the tank holds, and how long one lasts
   long: 1.2, wide: 1.0,                                // how close you must ride to a canister, along and across, metres
-  earn: { down: .5, near: .25, block: .2, kick: .15, slide: .012, slideMax: .3 },   // parts of a boost. slide: per metre
+  earn: { down: .5, near: .25, block: .2, kick: .15, slide: .012, slideMax: .3, over: .3, roof: .25, launch: .1, stunt: .001, stuntMax: .5 },   // parts of a boost. slide: per metre, stunt: per point
 };
 
 // Where the canisters lie on each road is in courses.js.
 export const placeCans = track => COURSES[courseId(track?.id)].cans.map(([s, d]) => ({ s, d, taken: false }));
 
-const worth = e => e.type === 'slide' ? Math.min(B.earn.slideMax, e.metres * B.earn.slide) : B.earn[e.type] ?? 0;
+const worth = e => e.type === 'slide' ? Math.min(B.earn.slideMax, e.metres * B.earn.slide) : e.pts === 0 ? 0 : e.type === 'stunt' ? Math.min(B.earn.stuntMax, e.pts * B.earn.stunt) : B.earn[e.type] ?? 0;
 
 export const fill = (q, x) => { q.tank = clamp(q.tank + x, 0, B.max); };
 export const earn = (q, e) => fill(q, worth(e));
@@ -24,7 +24,7 @@ export function stepBoost(q, input, cans, news, ask = false) {
   const events = [];
   for (const e of news) earn(q, e);
   if (q.tank < B.max) for (const [i, c] of cans.entries()) {
-    if (c.taken || c.asked || Math.abs(c.s - q.s) >= B.long || Math.abs(c.d - q.d) >= B.wide) continue;
+    if (c.taken || c.asked || q.h > 1.3 || Math.abs(c.s - q.s) >= B.long || Math.abs(c.d - q.d) >= B.wide) continue;
     if (ask) { c.asked = true; events.push({ type: 'grab', i }); } else { c.taken = true; fill(q, 1); events.push({ type: 'can' }); }
     break;
   }

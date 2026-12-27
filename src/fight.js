@@ -4,6 +4,7 @@
 // A hit shoves, slows and unbalances. Lose all your balance, or get shoved into the rail, and you fall.
 import { clamp, damp, RAIL, BANK } from './track.js';
 import { knock, trick } from './physics.js';
+import { apart } from './air.js';
 
 export const F = {
   reach: 1.6, along: 1.8,          // how far a foot gets, sideways and along the road, metres
@@ -34,9 +35,9 @@ export const BLOCK = { window: .42, open: 1.6, more: 1.5, stun: 1.5, pts: 150 };
 const windOf = a => a.ai ? a.tell ?? moveOf(a).tell : a.who && a.form === 2 ? COMBO.windup : moveOf(a).windup;
 
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
-const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
+const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && !apart(a, b) && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
 const reaches = (a, b) => within(a, b, moveOf(a).ahead), dares = (a, b) => within(a, b, moveOf(a).near);
-const ready = a => (!a.swing || a.free) && !a.tired && !a.crashed && !a.finished && a.slide < .4;
+const ready = a => (!a.swing || a.free) && !a.tired && !a.crashed && !a.finished && a.slide < .4 && !a.stunt;
 const start = (a, b, side = sideOf(a, b)) => { a.kickSide = side; a.kickAim = b ? b.s - a.s : 0; a.swing = 1e-6; a.landed = a.free = false; a.tired = moveOf(a).wait; };
 
 // Riders beside you, or failing that nearby, nearest first.
