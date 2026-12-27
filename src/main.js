@@ -185,7 +185,7 @@ let msgLeft = 0, loud = 0, knowsKick = false, hints = 0;   // loud: seconds in w
 function say(text, secs = 1.5, sub = '') { $('msg').firstElementChild.textContent = text; $('msg').lastElementChild.textContent = sub; $('msg').classList.add('on'); msgLeft = secs; }
 function panel(html) {
   $('panel').hidden = mode === 'room' || (mode === 'ride' && !menu); for (const e of document.querySelectorAll('.hud')) e.hidden = mode !== 'ride' || menu;
-  $('title').hidden = mode !== 'title' || howTo; document.body.classList.toggle('home', mode === 'title');
+  $('title').hidden = mode !== 'title' || howTo; document.body.classList.toggle('home', mode === 'title'); document.body.classList.toggle('how', mode === 'title' && howTo); document.body.dataset.road = wish;
   $('ptitle').textContent = mode === 'title' ? howTo ? 'How to play' : 'Coast Run' : mode === 'ride' ? 'Race menu' : mode === 'paused' ? 'Paused' : shared && !q.finished ? 'Race over' : 'Finished';
   if (html !== undefined || mode !== 'done') $('pbody').innerHTML = html ?? '';
   $('keys').hidden = mode === 'done' || (mode === 'title' && !howTo); $('bhow').textContent = howTo ? 'Back' : 'How to play'; $('menu').hidden = !shared && mode === 'ride'; $('menu').className = mode === 'title' ? 'title' + (howTo ? ' how' : '') : shared ? 'shared' + (mode === 'done' ? ' end' : '') : mode; $('brestart').textContent = mode === 'done' ? 'Ride again' : 'Restart'; $('pads').hidden = $('pause').hidden = mode !== 'ride' || menu;
@@ -271,10 +271,10 @@ function pick(what, id) {
   if (what === 'who') { who = riderId(id); store.set('coast-run-who', who); if (net.room) net.pick('who', who); if (!shared) lineUpSolo(); }
   else if (what === 'level') { level = levelId(id); store.set('coast-run-level', level); if (net.room) net.pick('level', level); if (!shared) { lineUpSolo(); loadGhost(); } }
   else { wish = courseId(id); store.set('coast-run-road', wish); if (net.room) net.pick('road', wish); else goTo(wish); }
-  picker.show(who, wish, level);
+  document.body.dataset.road = wish; picker.show(who, wish, level);
 }
 const bestOn = id => { const b = store.get(own(BEST, id)); return b && Number.isFinite(b.time) ? `Best ${clockText(b.time)}` : 'Not ridden yet'; };
-const picker = makePicker($('picker'), pick, bestOn);
+const picker = makePicker($('picker'), pick, bestOn, true);
 async function lineUp({ me, you, road }) {
   if (track.id !== road) { await goTo(road); if (track.id !== road || net.race?.me !== me) return; }       // came back in the middle of a race, on a road this device had not loaded
   shared = true; fresh(); Object.assign(q, { s: me.s, d: me.d, id: me.id, name: me.name, kit: me.kit, who: me.who }, you); rivals = net.views; cars = net.cars; cans = net.cans;
@@ -381,7 +381,7 @@ function draw(dt) {
   shake = Math.max(0, shake - dt * 2.2);
   const j = shake * .10 + fast * fast * .006; camera.position.copy(camPos).add(want.set((Math.random() - .5) * j, (Math.random() - .5) * j, (Math.random() - .5) * j)); camera.lookAt(look);
   camera.rotateZ(q.lean * .055);
-  const aside = idle ? 1 : 0; if (aside !== shift) { shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : -innerWidth * .24, tall ? innerHeight * .26 : 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the menu takes one side, you the other
+  const aside = idle ? 1 : 0; if (aside !== shift) { shift = aside; if (aside) camera.setViewOffset(innerWidth, innerHeight, tall ? 0 : -innerWidth * .24, tall ? innerHeight * .13 : 0, innerWidth, innerHeight); else camera.clearViewOffset(); }   // the menu takes one side, you the other
   punch = Math.max(0, punch - dt * 2.6);
   fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0) - punch * 13, punch ? 9 : 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
