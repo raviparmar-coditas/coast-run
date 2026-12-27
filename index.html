@@ -8,6 +8,9 @@
 <meta name="theme-color" content="#14110d">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="assets/app.webmanifest">
+<link rel="apple-touch-icon" href="assets/art/icon-192.png">
 <script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/webgpu":"./vendor/three/build/three.webgpu.js","three/tsl":"./vendor/three/build/three.tsl.js","three/addons/":"./vendor/three/addons/"}}</script>
 <style>
   * { box-sizing: border-box; margin: 0 }
@@ -70,8 +73,9 @@
   }
   @media (orientation: landscape) and (max-height: 480px) { .touch #panel h1 { font-size: 52px; margin-bottom: 10px } .touch #pbody dl { grid-template-columns: repeat(4, auto); font-size: 16px; gap: 2px 22px } .touch #pbody p { margin: 6px 0 10px } .touch #msg { top: 15% } .touch #map { width: 60px; height: 80px } .touch .turn { display: none } }
   @media (orientation: landscape) and (max-width: 740px) { .touch #fight { width: 150px; margin-left: -75px } .touch #draft { width: 110px; margin-left: -55px } }
+  .home.touch #tiltsay { position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 66px); margin: 0 auto; padding: 14px 16px; border-radius: 14px; background: rgba(20,15,9,.94) } .home #menu.title #bfull { grid-column: 1 / -1 }
   @media (max-width: 380px), (max-height: 480px) { .touch.how .bytouch { font-size: 14px; line-height: 1.25; gap: 5px 20px } .home.touch.how #panel h1 { font-size: 30px; margin-bottom: 8px } .touch.how #tiltsay { font-size: 14px; margin-top: 6px } }
-  #menu button { display: none } #menu.title:not(.how) :is(#bride, #bfriends, #bhow, #bmusic), #menu.how #bhow, #menu.paused :is(#bresume, #brestart, #bhome, #bmusic), .touch #menu.paused :is(#btilt, #bghost, #bsound), .touch #menu.how #btilt, .touch #menu.shared:not(.end) #btilt, #menu.done :is(#brestart, #bhome), #menu.shared:not(.end) :is(#bresume, #bmusic, #bsound, #bleave), #menu.end :is(#blobby, #bleave) { display: block } body:not(.touch) #menu { display: flex } #menu[hidden] { display: none !important } #menu.end #blobby { background: #ffc56b; color: #1b140a }
+  #menu button { display: none } #menu.title:not(.how) :is(#bride, #bfriends, #bhow, #bmusic), #menu.how #bhow, #menu.paused :is(#bresume, #brestart, #bhome, #bmusic), .touch.nofull #menu.title:not(.how) #bfull, .touch:not(.filled) :is(#menu.paused, #menu.how, #menu.shared:not(.end)) #bfull, .touch #menu.paused :is(#btilt, #bghost, #bsound), .touch #menu.how #btilt, .touch #menu.shared:not(.end) #btilt, #menu.done :is(#brestart, #bhome), #menu.shared:not(.end) :is(#bresume, #bmusic, #bsound, #bleave), #menu.end :is(#blobby, #bleave) { display: block } body:not(.touch) #menu { display: flex } #menu[hidden] { display: none !important } #menu.end #blobby { background: #ffc56b; color: #1b140a }
   #pbody table { border-spacing: 0; margin-bottom: 18px; font-size: 19px; font-variant-numeric: tabular-nums } #pbody td { padding: 3px 26px 3px 0; white-space: nowrap } #pbody th { text-align: left; font-size: 14px; font-weight: 600; opacity: .8; padding-right: 26px } @media (max-width: 600px) { #pbody table { font-size: 16px } #pbody th { font-size: 11px; padding-right: 10px } #pbody td { padding-right: 9px } #pbody td i { margin-right: 6px } #pbody :is(td, th):last-child { padding-right: 0 } } @media (max-height: 480px) { #pbody table { font-size: 15px; margin-bottom: 8px } #pbody td { padding-top: 0; padding-bottom: 0 } }
   #pbody .me { color: #ffc56b; font-weight: 700 } #pbody td i, #flist i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px }
   #friends { position: fixed; inset: 0; overflow: auto; touch-action: pan-y; padding: max(6vh, 20px) max(8vw, 20px); background: rgba(20,15,9,.78) } #friends [hidden], #friends[hidden] { display: none !important }
@@ -118,6 +122,7 @@
     #credits, .home #credits { display: none } .home[data-road=tuna] #credits, .home.how #credits { display: block; left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); top: calc(env(safe-area-inset-top) + 62px); bottom: auto; max-width: none; font-size: 11px; text-align: left } .home.how #credits { top: calc(env(safe-area-inset-top) + 12px) }
   }
   @media (orientation: portrait) and (max-width: 760px) { .home:not(.how) #panel, .home.touch:not(.how) #panel { background: linear-gradient(0deg, rgba(20,15,9,.9), rgba(20,15,9,.62) 24%, rgba(20,15,9,0) 44%) } }
+  @media (max-width: 340px) { .home.touch:not(.how) #panel h1 { font-size: 20px !important; top: calc(env(safe-area-inset-top) + 21px) !important } }
   @media (max-width: 380px) { .home:not(.how) #panel h1, .home.touch:not(.how) #panel h1 { font-size: 25px; top: calc(env(safe-area-inset-top) + 17px) } #picker .tabs b { font-size: 14px } #pbody table { font-size: 15px !important } }
   @media (max-height: 520px) and (orientation: landscape) { .home #title, .home:not(.how) #menu { width: min(410px, 52vw) } .home:not(.how) #menu button { padding: 11px 8px } #title { margin-bottom: 8px } #picker .tabs { margin-top: 9px } }
   #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: #14110d; font-size: 20px }
@@ -146,7 +151,7 @@
     <span><kbd>←</kbd><kbd>→</kbd>steer</span><span><kbd>↑</kbd>push, then tuck</span><span><kbd>↓</kbd>foot brake</span>
     <span><kbd>space</kbd>jump, over a car or onto its roof</span><span><kbd>shift</kbd>slide</span><span><kbd>F</kbd><span id="kname">swing</span></span><span><kbd>E</kbd>boost</span><span>In the air: <kbd>space</kbd>kickflip, with <kbd>←</kbd><kbd>→</kbd>spin</span><span><kbd>shift</kbd>grab, <kbd>↓</kbd>backflip</span><span><kbd>R</kbd>restart</span><span><kbd>P</kbd>pause</span><span><kbd>G</kbd>ghost</span><span><kbd>L</kbd>difficulty, on the first screen</span><span><kbd>N</kbd>music</span><span><kbd>M</kbd>sound</span><span>Three hits in a row end in your finisher</span><span>Swing when a rival’s weapon flashes to block it</span><span>Land six hits and your next <kbd>F</kbd> floors everyone near you</span>
   </div></div>
-  <div id="menu" hidden><button id="bride" class="main">Ride solo</button><button id="bfriends">Race friends</button><button id="bhow">How to play</button><button id="blobby">Back to lobby</button><button id="bresume">Carry on</button><button id="brestart">Restart</button><button id="bhome">Change rider, road or level</button><button id="bghost">Ghost: on</button><button id="btilt">Tilt steering: off</button><button id="bmusic">Music: on</button><button id="bsound">Sound: on</button><button id="bleave">Leave race</button></div>
+  <div id="menu" hidden><button id="bride" class="main">Ride solo</button><button id="bfriends">Race friends</button><button id="bhow">How to play</button><button id="blobby">Back to lobby</button><button id="bresume">Carry on</button><button id="brestart">Restart</button><button id="bhome">Change rider, road or level</button><button id="bghost">Ghost: on</button><button id="bfull">Full screen: off</button><button id="btilt">Tilt steering: off</button><button id="bmusic">Music: on</button><button id="bsound">Sound: on</button><button id="bleave">Leave race</button></div>
   <p id="tiltsay" aria-live="polite"></p>
   <div id="pgo">Press any key to ride</div>
 </section>

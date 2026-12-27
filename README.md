@@ -49,6 +49,8 @@ The hosting computer must stay awake. If a friend's page does not open, the netw
 
 Touch buttons appear by themselves: arrows on the left; Brake, Swing, Slide, Boost, Jump and Tuck on the right; pause at the top. The rider pushes off alone. Phones get a lighter picture (smaller shadows, less grass), and `tune()` in `src/main.js` lowers the resolution if the game runs slowly. The code is in `src/touch.js`.
 
+**Full screen:** the tap that starts or joins a race also hides the browser's bars; switch that off in the pause menu or under How to play. Swiping out of it pauses a solo ride. A browser that cannot do it (some iPhones) shows a Full screen button on the first screen that explains the other way: add the page to the home screen and open it from there (`assets/app.webmanifest`). The code is in `src/full.js`.
+
 **Tilt steering** is an extra: switch it on in the pause menu or under How to play, and lean the phone left or right. The arrows keep working and win while held. The phone remembers the choice; iPhones ask for permission. Browsers give the sensor only to secure (https) pages, so it works on the live site but not on `http://<your computer>:3000`. The code and the tuning numbers are in `src/tilt.js`.
 
 ## Publish

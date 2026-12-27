@@ -13,7 +13,7 @@ import { makeRooms, LIMIT } from './server/rooms.js';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.PORT) || 3000;
 const PUBLIC = ['src', 'assets', 'vendor'];
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.bin': 'application/octet-stream' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.bin': 'application/octet-stream', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 // The network in front of the lab keeps .js files for hours, whatever we ask. So each release serves its
 // code from a folder named after its contents (src-1a2b3c.../), and a page can never get old or mixed files.

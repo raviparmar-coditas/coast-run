@@ -28,6 +28,7 @@ import { beats, showAt } from './show.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
 import { makeTilt } from './tilt.js';
+import { makeFull } from './full.js';
 
 const $ = id => document.getElementById(id), AUTO = new URLSearchParams(location.search).has('auto');
 const DT = 1 / 120, MPH = 2.237;
@@ -155,12 +156,21 @@ addEventListener('blur', away); document.addEventListener('visibilitychange', ()
 const touch = makeTouch(() => panel());
 const pressed = k => keys.has(k) || touch.has(k);
 const tilt = makeTilt(), TILTS = 'coast-run-tilt', NO_TILT = { no: 'Your phone did not allow tilt steering. Allow motion access for this site in the browser settings, then try again.', none: 'This device has no tilt sensor the browser can use. The arrows still steer.', http: 'Browsers allow tilt steering only on a secure address, one that starts with https. The arrows still steer.' };
+let noted = 0; const note = text => { $('tiltsay').textContent = text; clearTimeout(noted); if (text) noted = setTimeout(() => { $('tiltsay').textContent = ''; }, 9000); };      // an answer under the menu, for a while
 function paintTilt() { $('btilt').textContent = tilt.live ? 'Tilt steering: on' : 'Tilt steering: off'; document.body.classList.toggle('tilting', tilt.live); }
 async function tiltSwitch() {                  // from a tap, because iPhones ask the player only then
   if (tilt.live) { tilt.stop(); store.set(TILTS, false); $('tiltsay').textContent = ''; return paintTilt(); }
-  const got = await tilt.start(); if (got === 'off') return; if (got === 'on') store.set(TILTS, true); $('tiltsay').textContent = NO_TILT[got] ?? 'Tilt your phone left or right to steer. The arrows still work.'; paintTilt();
+  const got = await tilt.start(); if (got === 'off') return; if (got === 'on') store.set(TILTS, true); note(NO_TILT[got] ?? 'Tilt your phone left or right to steer. The arrows still work.'); paintTilt();
 }
 if (store.get(TILTS)) addEventListener('click', e => { if (touch.on && e.target.id !== 'btilt') tilt.start().then(paintTilt); }, { once: true, capture: true });      // chosen last time: on again at the first tap
+const FULL = 'coast-run-full', full = makeFull(window, () => { paintFull(); if (!full.on && !shared) pause(true); });      // swiped out of it in mid-ride: the race waits, and Carry on fills the screen again
+function paintFull() { $('bfull').textContent = full.able ? full.on ? 'Full screen: on' : 'Full screen: off' : 'Full screen'; document.body.classList.toggle('filled', full.app); document.body.classList.toggle('nofull', !full.able && !full.app); }
+const fill = () => { if (touch.on && full.able && store.get(FULL) !== false) full.enter(); };      // phones: a tap that starts or joins a race also fills the screen
+async function fullSwitch() {
+  if (full.on) { store.set(FULL, false); return full.leave(); }
+  note(await full.enter() === 'on' ? (store.set(FULL, true), '') : 'This browser keeps its bars. Choose Share, then Add to Home Screen, and open Coast Run from there: it fills the whole screen.');
+}
+paintFull(); for (const id of ['fcreate', 'fjoin', 'fstart']) $(id).addEventListener('click', fill);
 function steering() {                          // -1..1. An arrow, while held, wins over the tilt
   const by = (pressed('r') ? 1 : 0) - (pressed('l') ? 1 : 0); if (by || !touch.on || !tilt.live) return by;
   return pressed('s') && Math.abs(tilt.steer) < .15 ? 0 : tilt.steer;      // a small wobble must not turn a slide round
@@ -173,7 +183,9 @@ function toggleGhost() { ghostOn = !ghostOn; say(!ghost ? 'Finish a run to get a
 $('pause').addEventListener('click', () => { audio.start(); pause(true); });
 $('menu').addEventListener('click', e => {      // buttons on the pause screen, for phones
   const b = e.target.closest('button'); if (!b) return; e.stopPropagation(); audio.start();
+  if (b.id === 'bride' || b.id === 'bresume' || b.id === 'brestart') fill();
   if (b.id === 'bride') begin();
+  if (b.id === 'bfull') fullSwitch();
   if (b.id === 'bhow') { howTo = !howTo; panel(); }
   if (b.id === 'bhome') home();
   if (b.id === 'bfriends') openRoom();
