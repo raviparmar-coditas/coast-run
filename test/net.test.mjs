@@ -34,7 +34,7 @@ function play({ people = 2, seed = 1, delay = .003, jitter = .002, drop = null, 
       const q = D.q; D.net.frame(q, 1 / 60); if (!q) continue;  D.up = airborne(q) ? (D.up ?? 0) + 1 : 0;     // frames off the ground
       for (const e of D.net.news(q)) D.log.push(e.type);
       for (let k = D.net.steps(q, DT); k > 0; k--) for (const e of stepOwn(q, D.net.views, { ...autopilot(q, track, D.net.cars, [q, ...D.net.views]), kick: kicks && !!target(q, D.net.views), boost: q.tank >= 1 && Math.abs(track.curvature(q.s + 30)) < .01, ...(leaps && leap(q, track)) }, DT, track, D.net.cars, D.net.cans)) {
-        if (e.type === 'strike' || e.type === 'grab') D.net.claim(e); if (e.type === 'finish') D.net.finish(q); D.log.push(e.type);
+        if (e.type === 'strike' || e.type === 'grab' || e.type === 'blast') D.net.claim(e); if (e.type === 'finish') D.net.finish(q); D.log.push(e.type);
       }
     }
     for (const A of devices) for (const B of devices) if (A !== B && A.q && B.q && !A.off && !B.off && !A.q.finished && !B.q.finished && Math.abs(A.q.s - B.q.s) < 8 && !B.q.crashed && Math.abs(B.q.shove) < .3 && B.q.v > 8 && A.net.time() > A.go + 1) {   // a shove or a fall is news: nobody can guess it before they hear
@@ -63,8 +63,8 @@ test('blocks work between friends, near and far: whoever is blocked hears of it'
   }
 });
 test('slow and uneven: 150 ms there and back, give or take 50', () => {
-  const far = []; for (const seed of [3, 4, 5, 6]) { const R = play({ people: 3, seed, delay: .075, jitter: .025 }); check('slow, 3', R); far.push(R.p95); }
-  const mean = far.reduce((a, b) => a + b) / far.length; assert.ok(mean < .5 && Math.max(...far) < .7, far.map(x => x.toFixed(2)).join(', '));    // single races differ: over 30 of them it was .40 on average, .58 at worst
+  const far = []; for (let seed = 1; seed <= 24; seed++) { const R = play({ people: 3, seed, delay: .075, jitter: .025 }); check('slow, 3', R); far.push(R.p95); }
+  const mean = far.reduce((a, b) => a + b) / far.length; assert.ok(mean < .5 && Math.max(...far) < .7, far.map(x => x.toFixed(2)).join(', '));    // single races differ by .08, so many: over 80 of them it was .43 on average, .64 at worst (.44 without super attacks)
 });
 test('everyone sees your jumps and stunts, at the height you are', () => {
   const R = play({ people: 3, seed: 4, delay: .04, jitter: .02, leaps: true }); check('jumps, 3', R); assert.ok(count(R, 'stunt').every(n => n > 3), String(count(R, 'stunt')));

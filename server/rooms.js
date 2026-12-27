@@ -74,6 +74,7 @@ export function makeRooms({ track, now, release = '', pick = randomInt }) {
     level: (w, m) => { if (w.room && w.p === w.room.players[0] && w.room.level !== levelId(m.level)) { w.room.level = levelId(m.level); show(w.room); } },
     st: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.state(w.p.id, m.q, m.at, now())); },
     strike: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.strike(w.p.id, m.id, m.side, m.at, now())); },
+    blast: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.blast(w.p.id, m.at, now())); },
     block: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.block(w.p.id, m.id, now())); },
     grab: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.grab(w.p.id, m.i)); },
     fin: (w, m) => { if (w.room?.race) spread(w.room, w.room.race.finish(w.p.id, m.time, now())); },

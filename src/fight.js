@@ -32,7 +32,15 @@ export const moveOf = a => a.who ? WEAPON : KICK;
 export const COMBO = { gap: 2.2, wait: .55, rest: 1.2, windup: .3, hurt: [.22, .26, .40], shove: [3.2, 3.6, 7], pts: [100, 150, 250] };
 // window: how long before it lands you may swing to block. Whoever is blocked staggers for 'open' seconds, in which a hit hurts 'more'; stun: until they swing again.
 export const BLOCK = { window: .42, open: 1.6, more: 1.5, stun: 1.5, pts: 150 };
-const windOf = a => a.ai ? a.tell ?? moveOf(a).tell : a.who && a.form === 2 ? COMBO.windup : moveOf(a).windup;
+// The super attack. hits: how many of yours must land (a block counts too) before it is ready. Then your next swing with anyone near goes all the way
+// round and floors everybody within long metres ahead or behind and wide to the side. It cannot be blocked, only jumped.
+export const SUPER = { hits: 6, long: 6.5, wide: 4.5, windup: .45, rest: 1.2, shove: 5, pts: 200 };
+export const charge = q => q.who && q.power < SUPER.hits && ++q.power === SUPER.hits ? [{ type: 'charged' }] : [];
+export const around = (q, others, more = 0) => others.filter(b => b !== q && !b.crashed && !b.finished && !b.away && !(b.mercy > 0 && !b.ai) && !apart(q, b) && Math.abs(b.s - q.s) < SUPER.long + more && Math.abs(b.d - q.d) < SUPER.wide + more);
+// What it does to a computer rival b: down, and out for revenge.
+export function flatten(a, b) { b.hitBy = a; b.hitAgo = F.credit; b.foe = a; b.jolt = 1; b.joltSide = b.d < a.d ? -1 : 1; b.shove = 0; knock(b, 'kick'); enrage(b, a); }
+export function spent(q) { q.power = q.hits = q.streak = 0; q.tired = SUPER.rest; }
+const windOf = a => a.who && a.form === 3 ? SUPER.windup : a.ai ? a.tell ?? moveOf(a).tell : a.who && a.form === 2 ? COMBO.windup : moveOf(a).windup;
 
 const sideOf = (a, b) => b.d < a.d ? -1 : 1;
 const within = (a, b, far) => { const m = moveOf(a), gap = b.s - a.s; return !b.crashed && !b.finished && !b.away && !apart(a, b) && gap > -m.back && gap < far && Math.abs(b.d - a.d) < m.reach; };
@@ -57,7 +65,7 @@ export function strike(a, b, form) {
 // a's hit has landed: on to the next one of the combo.
 export function chained(a, form) { if (!a.who) return; const last = form === 2; a.hits = last ? 0 : form + 1; a.streak = last ? 0 : COMBO.gap; a.tired = last ? COMBO.rest : COMBO.wait; }
 // Is a's weapon about to reach b, so that swinging now blocks it?
-export const incoming = (a, b) => { const left = windOf(a) - a.swing; return !!a.who && !!b.who && a.swing > 0 && left > 0 && left <= BLOCK.window && !b.crashed && !b.finished && !b.mercy && a.s - b.s > -moveOf(a).ahead - .4 && a.s - b.s < moveOf(a).back + .4 && Math.abs(a.d - b.d) < moveOf(a).reach + .3; };
+export const incoming = (a, b) => { const left = windOf(a) - a.swing; return !!a.who && a.form !== 3 && !!b.who && a.swing > 0 && left > 0 && left <= BLOCK.window && !b.crashed && !b.finished && !b.mercy && a.s - b.s > -moveOf(a).ahead - .4 && a.s - b.s < moveOf(a).back + .4 && Math.abs(a.d - b.d) < moveOf(a).reach + .3; };
 // Did b swing in time, and towards the weapon that comes from the other side? late: seconds the news took to get here.
 export const blocks = (b, side, late = 0) => !!b.who && b.swing > 0 && !b.free && b.swing <= BLOCK.window + late && b.kickSide === -side;
 // The two halves of a block: a's swing is thrown back, and b may hit at once.
@@ -95,6 +103,7 @@ function tend(a, dt) {
 // Your button: block whoever is about to hit you, kick whoever is beside you, or swing at thin air.
 function begin(q, others, input) {
   if (!input.kick || !ready(q)) return;
+  if (q.power >= SUPER.hits && around(q, others).length) { q.form = 3; return start(q, null, 1); }
   const r = others.find(o => incoming(o, q)) ?? target(q, others) ?? nearest(q, others)[0]; q.form = q.streak ? q.hits : 0;
   if (r) start(q, r); else start(q, null, Math.sign(q.steer) || 1);
 }
@@ -126,16 +135,17 @@ export function stepFight(q, rivals, input, dt) {
   for (const r of rivals) simmer(r, [q], rivals, dt);
 
   if (swing(q, windOf(q), dt)) {
-    const b = ownInWay(q, rivals);
-    if (!b) { q.v *= F.whiff; q.hits = q.streak = 0; events.push({ type: 'miss' }); }
+    const all = q.form === 3 ? around(q, rivals) : [], b = q.form === 3 ? null : ownInWay(q, rivals);
+    if (all.length) { for (const r of all) flatten(q, r); spent(q); trick(q, SUPER.pts); events.push({ type: 'super', count: all.length, names: all.map(r => r.name), pts: SUPER.pts }); }
+    else if (!b) { q.v *= F.whiff; q.hits = q.streak = 0; events.push({ type: 'miss' }); }
     else {
-      const form = q.who ? q.form : undefined, pts = COMBO.pts[form] ?? F.hit, floored = strike(q, b, form); enrage(b, q); chained(q, form);
+      const form = q.who ? q.form : undefined, pts = COMBO.pts[form] ?? F.hit, floored = strike(q, b, form); enrage(b, q); chained(q, form); events.push(...charge(q));
       if (floored) knock(b, 'kick'); else { trick(q, pts); events.push({ type: 'kick', name: b.name, pts, form }); }
     }
   }
   for (const r of rivals) if (swing(r, windOf(r), dt)) {
     if (!inWay(r, [q])) { r.v *= F.whiff; continue; }
-    if (blocks(q, r.kickSide)) { stagger(r, q); parry(q, r); events.push({ type: 'block', name: r.name, pts: BLOCK.pts }); continue; }
+    if (blocks(q, r.kickSide)) { stagger(r, q); parry(q, r); events.push({ type: 'block', name: r.name, pts: BLOCK.pts }, ...charge(q)); continue; }
     if (strike(r, q)) events.push({ ...knock(q, 'kick')[0], name: r.name, who: r.who }); else events.push({ type: 'kicked', name: r.name, who: r.who });
   }
 
@@ -151,8 +161,9 @@ export function fightOwn(q, others, input, dt) {
   const events = tend(q, dt);
   begin(q, others, input);
   if (swing(q, windOf(q), dt)) {
-    const b = ownInWay(q, others);
-    if (b) events.push({ type: 'strike', id: b.id, side: q.kickSide }); else { q.v *= F.whiff; q.hits = q.streak = 0; events.push({ type: 'miss' }); }
+    const b = q.form === 3 ? null : ownInWay(q, others);
+    if (q.form === 3 && around(q, others).length) events.push({ type: 'blast' });
+    else if (b) events.push({ type: 'strike', id: b.id, side: q.kickSide }); else { q.v *= F.whiff; q.hits = q.streak = 0; events.push({ type: 'miss' }); }
   }
   return events;
 }

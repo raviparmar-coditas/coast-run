@@ -74,6 +74,8 @@ const FINISH = {
   scythe: { hand: [[-.10, 1.10, -.36], [.40, 1.06, .10], [.12, 1.10, .46]], aim: [[-.15, .25, -.96], [.98, .02, .18], [-.10, .12, .99]] },         // round and round
   katana: { hand: [[-.22, 1.02, -.20], [.44, 1.20, .16], [.28, 1.58, .10]], aim: [[-.55, -.10, -.83], [.97, .18, .15], [.55, .80, -.20]] },        // drawn, and already over
 };
+// The super attack: held straight out while the rider goes round.
+const SWEEP = { hand: [[-.10, 1.10, -.34], [.44, 1.12, .06], [.44, 1.10, .04]], aim: [[-.20, .10, -.97], [.99, .02, .08], [.99, .04, -.06]] };
 const along = (list, p, out) => { const i = p < 1 ? 0 : 1, t = clamp(p - i, 0, 1); return out.set(...[0, 1, 2].map(k => lerp(list[i][k], list[i + 1][k], t))); };
 
 // who: the rider's data. lit: how strongly the arc of a swing shines.
@@ -95,9 +97,9 @@ export function arm(kind, parent, colour, hue) {
     // call first: moves the swing on. up: how far the rider has left the riding pose for it
     step(q, dt) {
       const load = Math.max(q.load ?? 0, q.kick ?? 0), sw = q.swing ?? 0, anew = sw > 0 && (!s.was || sw < s.was - .1); s.was = sw; s.since += dt; s.up = Math.max(load, s.up - dt * 4.5);
-      if (anew || s.up < .02) { s.p = 0; s.hit = false; s.form = q.form ?? 0; path = [first, BACK, FINISH[kind]][s.form] ?? first; }       // between the hits of a combo the weapon does not go back to rest
+      if (anew || s.up < .02) { s.p = 0; s.hit = false; s.form = q.form ?? 0; path = [first, BACK, FINISH[kind], SWEEP][s.form] ?? first; }       // between the hits of a combo the weapon does not go back to rest
       if ((q.kick ?? 0) > .08 && !s.hit) { s.hit = true; s.since = 0; }
-      if (s.hit) s.p = Math.min(2, s.p + dt * (s.p < 1 ? 17 : s.form === 2 ? 5 : 6.5));
+      if (s.hit) s.p = Math.min(2, s.p + dt * (s.p < 1 ? 17 : s.form >= 2 ? 5 : 6.5));
       return s;
     },
     // the wrist of hand i (0 left, 1 right). from: where the riding pose has it
@@ -136,11 +138,12 @@ export function arm(kind, parent, colour, hue) {
       geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
     },
     trail(q) {
-      const lit = s.hit ? clamp(1.35 - s.since * (s.form === 2 ? 3 : 5.2), 0, 1) * (s.form === 2 ? 2.2 : 1) : 0; arc.visible = lit > .01 && s.p > .05; if (!arc.visible) return;
+      const round = s.form === 3, lit = s.hit ? round ? clamp((.78 - s.since) * 6, 0, 1) * 1.7 : clamp(1.35 - s.since * (s.form === 2 ? 3 : 5.2), 0, 1) * (s.form === 2 ? 2.2 : 1) : 0; arc.visible = lit > .01 && s.p > .05; if (!arc.visible) return;
       const w = q.kickSide > 0 ? 1 : -1, yaw = yawOf(q);
       for (let i = 0; i < C; i++) {
-        const t = i / (C - 1), p = Math.max(0, s.p - (1 - t) * 1.15), glow = t * t * lit; handAt(p, w, yaw, h); aimAt(p, w, yaw, a);
-        for (let k = 0; k < 2; k++) { b.copy(h).add(off).addScaledVector(a, use.long * (k ? .99 : .52 + .3 * (1 - t))); pos.set([b.x, b.y, b.z], (i * 2 + k) * 3); const f = glow * (k ? .62 : .04); tint.set([hue[0] * f, hue[1] * f, hue[2] * f], (i * 2 + k) * 3); }
+        const t = i / (C - 1), p = Math.max(0, s.p - (1 - t) * 1.15), glow = t * t * lit; handAt(p, w, yaw, h); aimAt(round ? s.p : p, w, round ? 0 : yaw, a); if (round) handAt(s.p, w, 0, h);
+        const behind = round ? (1 - t) * w * Math.min(2.6, s.since * 14) : 0;                       // the rider turns, so the arc is what lies behind the weapon
+        for (let k = 0; k < 2; k++) { b.copy(h).add(off).addScaledVector(a, use.long * (k ? .99 : .52 + .3 * (1 - t))); if (behind) b.applyAxisAngle(turn, behind); pos.set([b.x, b.y, b.z], (i * 2 + k) * 3); const f = glow * (k ? .62 : .04); tint.set([hue[0] * f, hue[1] * f, hue[2] * f], (i * 2 + k) * 3); }
       }
       geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true;
     },

@@ -17,7 +17,7 @@ async function page(name, url, w, h, phone) {
   let id = 0, n = 0; const open = new Map(), send = (method, params = {}) => new Promise(r => { open.set(++id, r); ws.send(JSON.stringify({ id, method, params })); });
   ws.onmessage = m => { const d = JSON.parse(m.data); if (d.id) { open.get(d.id)(d); open.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') fail(`${name}: ${d.params.exceptionDetails.exception?.description}`); };
   const run = async e => { const r = (await send('Runtime.evaluate', { expression: `(async()=>(${e}))()`, awaitPromise: true, returnByValue: true, userGesture: true })).result; if (r.exceptionDetails) throw Error(`${name}: ${r.exceptionDetails.exception?.description}`); return r.result.value; };
-  const until = async (e, secs = 15) => { for (let i = 0; i < secs * 10; i++) { if (await run(e).catch(() => false)) return; await wait(100); } throw Error(`${name}: gave up waiting for ${e}`); };
+  const until = async (e, secs = +(process.env.PATIENCE ?? 15)) => { for (let i = 0; i < secs * 10; i++) { if (await run(e).catch(() => false)) return; await wait(100); } throw Error(`${name}: gave up waiting for ${e}`); };
   await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: !!phone }); if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   await send('Page.navigate', { url }); await until('!!window.game', 25);
   return { name, run, until, send, shot: async k => { const p = await send('Page.captureScreenshot', { format: 'jpeg', quality: 85 }); writeFileSync(join(out, `${name}-${String(n++).padStart(2, '0')}-${k}.jpg`), Buffer.from(p.result.data, 'base64')); } };

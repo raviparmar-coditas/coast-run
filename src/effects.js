@@ -88,7 +88,14 @@ export function makeEffects(scene, lite = false) {
     if (b.who === 'volt') for (let i = 0; i < 5; i++) { const a = i * 1.26 + Math.random(); zap(p, p.clone().add(V(Math.cos(a) * .9, .05 + Math.random() * .5, Math.sin(a) * .9)), .022, .12 + Math.random() * .14); }
   };
   const puff = b => { const c = b.root.localToWorld(V(0, .6, 0)); for (let i = 0; i < 46; i++) { const a = Math.random() * 6.3; dot(at.copy(c).add(V(rnd(.3), rnd(.5), rnd(.3))), vel.set(Math.cos(a) * 1.5, rnd(.9) + .3, Math.sin(a) * 1.5), { span: .7 + Math.random() * .5, from: [.20, .06, .34], to: [.04, .03, .08], s0: .4, s1: 1.25, a: .5, add: .12, drag: 2.6 }); } };
+  // The super attack: the weapon's sweep drives dust and sparks out over the road all round the rider.
+  const blast = (b, v = 0) => {
+    ahead(b); const [hot, cool] = HUE[b.who], go = dir.clone().multiplyScalar(v), foot = b.root.position.clone(), n = lite ? 26 : 60;
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rnd(.12), c = Math.cos(a), s = Math.sin(a), f = 2.5 + Math.random() ** .6 * 8; dot(at.copy(foot).add(V(c * .7, .10 + Math.random() * .12, s * .7)), vel.set(c * f, .3 + Math.random() * .7, s * f).add(go), { span: .5 + Math.random() * .35, from: [.66, .60, .51], to: [.5, .46, .4], s0: .22, s1: .8 + Math.random() * 1.0, a: .20, add: 0, drag: 2.1 }); }
+    for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, c = Math.cos(a), s = Math.sin(a), f = 6 + Math.random() * 7; dot(at.copy(foot).add(V(c * 1.1, .9 + rnd(.25), s * 1.1)), vel.set(c * f - s * 3, rnd(1) + .6, s * f + c * 3).add(go), { span: .25 + Math.random() * .3, from: hot, to: cool, s0: .07, s1: .015, drag: 1.2, rise: -5 }); }
+    if (b.who === 'volt') for (let i = 0; i < 6; i++) { const a = i * 1.05 + Math.random(); zap(foot.clone().add(V(0, .9, 0)), foot.clone().add(V(Math.cos(a) * 3, .1 + Math.random() * .5, Math.sin(a) * 3)), .03, .12 + Math.random() * .1); }
+  };
   // wheels coming down hard: a low ring of dust
   const dust = (b, v) => { ahead(b); for (let i = 0, n = lite ? 12 : 26; i < n; i++) { const a = i / n * 6.283 + rnd(.5), far = .15 + Math.random() * .4; at.copy(b.root.position).add(V(Math.cos(a) * far, .06, Math.sin(a) * far)); dot(at, vel.copy(dir).multiplyScalar(v * .55).add(V(Math.cos(a) * 1.7, .35 + Math.random() * .4, Math.sin(a) * 1.7)), { span: .35 + Math.random() * .3, from: [.62, .56, .47], to: [.5, .46, .4], s0: .12, s1: .5 + Math.random() * .4, a: .17, add: 0, drag: 2.8 }); } };
-  return { rider, update, dust, hit, glint, clash, finish, slam, puff, tall: h => { cloud.material.uniforms.tall.value = h / 2; } };
+  return { rider, update, dust, blast, hit, glint, clash, finish, slam, puff, tall: h => { cloud.material.uniforms.tall.value = h / 2; } };
 }

@@ -3,7 +3,7 @@ import { ruled } from './race.js';
 import { newRide, knock, trick } from './physics.js';
 import { damp } from './track.js';
 import { STUNTS } from './air.js';
-import { F, COMBO, BLOCK, strike, chained, blocks, stagger, parry } from './fight.js';
+import { F, COMBO, BLOCK, SUPER, charge, spent, strike, chained, blocks, stagger, parry } from './fight.js';
 import { fill, earn, placeCans } from './boost.js';
 import { pack, unpack, ahead } from './wire.js';
 
@@ -79,7 +79,7 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
   net.leave = () => { send({ t: 'leave' }); reset(); };
   net.start = () => send({ t: 'start' });
   net.finish = q => send({ t: 'fin', time: q.time });
-  net.claim = e => race && send(e.type === 'strike' ? { t: 'strike', id: e.id, side: e.side, at: race.sim } : { t: 'grab', i: e.i });
+  net.claim = e => race && send(e.type === 'strike' ? { t: 'strike', id: e.id, side: e.side, at: race.sim } : e.type === 'blast' ? { t: 'blast', at: race.sim } : { t: 'grab', i: e.i });
 
   // Call often. Keeps the connection alive, reports your rider, and moves everyone else to where they are now.
   net.frame = (q, dt) => {
@@ -116,11 +116,15 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
       if (m.t === 'hit' && m.b === me) {
         const a = view(m.a); if (!a || q.crashed || q.finished || q.mercy) continue;
         a.kickSide = m.side;
-        if (blocks(q, m.side, LATE)) { parry(q, a); send({ t: 'block', id: m.a }); const e = { type: 'block', name: a.name, id: m.a, pts: BLOCK.pts }; earn(q, e); events.push(e); continue; }   // only this device knows when you swung
+        if (blocks(q, m.side, LATE)) { parry(q, a); send({ t: 'block', id: m.a }); const e = { type: 'block', name: a.name, id: m.a, pts: BLOCK.pts }; earn(q, e); events.push(e, ...charge(q)); continue; }   // only this device knows when you swung
         events.push(strike(a, q, m.form) ? { ...knock(q, 'kick')[0], name: a.name, who: a.who, form: m.form } : { type: 'kicked', name: a.name, who: a.who, form: m.form });
       } else if (m.t === 'hit' && m.a === me) {
         const b = view(m.b); if (!b || q.finished) continue;
-        const pts = COMBO.pts[m.form] ?? F.hit; q.foe = b; trick(q, pts); chained(q, m.form); const e = { type: 'kick', name: b.name, id: m.b, pts, form: m.form }; earn(q, e); events.push(e);
+        const pts = COMBO.pts[m.form] ?? F.hit; q.foe = b; trick(q, pts); chained(q, m.form); const e = { type: 'kick', name: b.name, id: m.b, pts, form: m.form }; earn(q, e); events.push(e, ...charge(q));
+      } else if (m.t === 'blast') {
+        const a = view(m.a); if (m.a !== me) events.push({ type: 'blast', id: m.a, name: a?.name });
+        if (m.a === me && !q.finished) { spent(q); trick(q, SUPER.pts); events.push({ type: 'super', count: m.hit.length, names: m.hit.map(id => view(id)?.name), pts: SUPER.pts }); }
+        else if (a && m.hit.includes(me) && !q.crashed && !q.finished && !q.mercy) { q.hitBy = q.foe = a; q.jolt = 1; q.joltSide = q.d < a.d ? -1 : 1; events.push({ ...knock(q, 'kick')[0], name: a.name, who: a.who, form: 3 }); }
       } else if (m.t === 'block') {
         const b = view(m.b); if (m.a === me && b && !q.crashed && !q.finished) { stagger(q, b); events.push({ type: 'blocked', name: b.name, id: m.b }); }
       } else if (m.t === 'down' && m.by === me) {

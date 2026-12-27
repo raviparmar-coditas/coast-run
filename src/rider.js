@@ -16,6 +16,7 @@ import { spring, ragdoll, loose, stride } from './motion.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), Y = V(0, 1, 0);
 const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const FINISHER = { bat: [0, .28], staff: [1, .30], blade: [1, .22], hammer: [0, .34], scythe: [1, .16], katana: [0, .12] };   // after a finisher: turns, and how high off the ground
+const WHIRL = [2, .46, .72];                   // the super attack: turns, height, seconds
 const DECK = .115, SIDES = ['L', 'R'];
 
 function basis(up, a) {                        // turns the rest pose (up +Y, facing +Z) to face angle a
@@ -135,7 +136,7 @@ export function makeRider(models, look = {}) {
     if (q.show !== undefined) s.act = showAt(look.who ?? 'riko', q.show, q.still); s.show = damp(s.show, q.show !== undefined ? 1 : 0, q.show !== undefined ? 60 : 9, dt); if (s.show < .01) s.act = null;
     const act = s.act, on = act ? s.show : 0, hold = act && ['', '2'].map(n => { was.setFromAxisAngle(near, act.w * Math.PI * 2); return { a: seen(act['a' + n]).normalize(), dir: seen(act['a' + n]).normalize().applyQuaternion(was), edge: seen(act['e' + n]).applyQuaternion(was) }; });
     P = blend(P, blend(kicker ? POSES.castR : POSES.castL, POSES.castAhead, clamp((Math.abs(q.kickAim ?? 0) - 1) / 2, 0, .6)), up);
-    if (up > 0) P = { ...P, chest: P.chest - q.kickSide * up * (.45 - .55 * swing.p), t: [P.t[0] - q.kickSide * up * .10 * swing.p, P.t[1], P.t[2]] };   // wind up, then turn into it
+    if (up > 0) P = { ...P, chest: P.chest - q.kickSide * up * (.45 - .55 * swing.p), t: [P.t[0] - q.kickSide * up * .10 * swing.p, P.t[1], P.t[2]], p: swing.form === 3 && !swing.hit ? [P.p[0], P.p[1] - .20 * up, P.p[2]] : P.p };   // wind up, then turn into it
     if (act) P = blend(P, { p: seen(act.p).toArray(), t: seen(act.b).toArray(), hip: FACING + act.hip, chest: FACING + act.chest, L: seen(act.L).toArray(), R: seen(act.R).toArray() }, on);
     const breath = on * Math.sin(t * 2.1) * .006, buzz = breath + (1 - on) * Math.sin(s.bob) * .004 + (1 - on) * Math.sin(s.bob * 2.3) * .003;
     const crouch = -.09 * Math.abs(q.lean) * (1 - q.slide);
@@ -231,8 +232,8 @@ export function makeRider(models, look = {}) {
     if (act) {                                 // rolling in, jumping, turning about; the board can flip on its own
       const roll = act.flip * Math.PI * 2, about = act.spin * Math.PI * 2; body.rotation.y += about; body.position.set(0, act.hop, -act.back); board.position.set(.08 * Math.sin(roll), act.hop * .96 + .08 * (1 - Math.cos(roll)), -act.back); board.rotation.y += about; board.rotation.z += roll;
     }
-    if (swing.form === 2 && swing.hit && !act) {   // the end of a combo carries you round, or off the ground
-      const [turns, high] = FINISHER[who.weapon], k = clamp(swing.since / .55, 0, 1), about = -q.kickSide * turns * Math.PI * 2 * (1 - (1 - k) ** 2), hop = Math.sin(k * Math.PI) * high;
+    if (swing.form >= 2 && swing.hit && !act && !crash) {   // the end of a combo carries you round, or off the ground
+      const all = swing.form === 3, [turns, high, secs = .55] = all ? WHIRL : FINISHER[who.weapon], k = clamp(swing.since / secs, 0, 1), about = -q.kickSide * turns * Math.PI * 2 * (all ? 1 - (1 - k) ** 1.4 : 1 - (1 - k) ** 2), hop = Math.sin(k * Math.PI) * high;
       body.rotation.y += about; body.position.y += hop; board.rotation.y += about; board.position.y += hop * .97;
     }
     if (kind === 1) { const roll = turned * Math.PI * 2; board.rotation.z += roll; board.position.x += .08 * Math.sin(roll); board.position.y += .08 * (1 - Math.cos(roll)); }
