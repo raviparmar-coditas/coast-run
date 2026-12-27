@@ -1,5 +1,6 @@
 // Flames, smoke and sparks. Only for the eye: who gets hit is decided in fight.js.
 import * as THREE from 'three';
+import { paint } from './paint.js';
 import { CAST } from './cast.js';
 import { makeFlame } from './world.js';
 
@@ -13,7 +14,7 @@ export function makeEffects(scene, lite = false) {
   // One cloud of soft dots for everything. add: 1 glows, 0 covers.
   const N = lite ? 420 : 900, dots = Array.from({ length: N }, () => ({ life: 0 })), pos = new Float32Array(N * 3), col = new Float32Array(N * 4), size = new Float32Array(N * 2), geo = new THREE.BufferGeometry(); let next = 0;
   for (const [k, a, n] of [['position', pos, 3], ['tint', col, 4], ['look', size, 2]]) geo.setAttribute(k, new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage));
-  const cloud = new THREE.Points(geo, new THREE.ShaderMaterial({
+  const cloud = paint.gpu ? paint.gpu.dots(N, pos, col, size) : new THREE.Points(geo, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { tall: { value: 720 } },
     vertexShader: 'attribute vec4 tint; attribute vec2 look; varying vec4 c; varying float add; uniform float tall; void main(){ c = tint; add = look.y; vec4 p = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * p; gl_PointSize = min(look.x * tall * projectionMatrix[1][1] / max(.3, -p.z), 340.); }',
     fragmentShader: 'varying vec4 c; varying float add; void main(){ float r = length(gl_PointCoord - .5) * 2., a = c.a * pow(max(0., 1. - r), 1.6); if (a < .003) discard; gl_FragColor = vec4(c.rgb * a, a * (1. - add)); }',
@@ -57,7 +58,7 @@ export function makeEffects(scene, lite = false) {
       d.life -= dt; const t = 1 - Math.max(0, d.life) / d.span, k = Math.exp(-d.drag * dt); d.v.multiplyScalar(k); d.v.y += d.rise * dt; d.p.addScaledVector(d.v, dt);
       pos[i * 3] = d.p.x; pos[i * 3 + 1] = d.p.y; pos[i * 3 + 2] = d.p.z; for (let j = 0; j < 3; j++) col[i * 4 + j] = d.from[j] + (d.to[j] - d.from[j]) * t; col[i * 4 + 3] = d.a * Math.min(1, (1 - t) * 2.2); size[i * 2] = d.s0 + (d.s1 - d.s0) * t; size[i * 2 + 1] = d.add;
     }
-    for (const k of ['position', 'tint', 'look']) geo.attributes[k].needsUpdate = true;
+    for (const k of [paint.gpu ? 'spot' : 'position', 'tint', 'look']) cloud.geometry.attributes[k].needsUpdate = true;
   }
   // by: who hit them, v: how fast both are going. Small sparks fly off where it landed and keep up with the riders; the bat's are pink, the hammer also crackles.
   const hit = (b, by, v = 0, side = 1) => {

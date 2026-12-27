@@ -83,4 +83,8 @@ Touch buttons appear by themselves: arrows on the left, Brake, Tuck, Slide, Swin
 - `node test/shoot.mjs <out dir>`: plays the game in headless Chrome and saves pictures (server must be running)
 - `http://localhost:5180/?auto=1`: watch the autopilot
 
+## The picture
+
+Computers whose browser has WebGPU get it from `src/webgpu.js`: shadows sharp enough to see the rider in, soft shadows where things touch, sunbeams, and much more grass that moves in the wind. Every other browser, and every phone, gets the WebGL picture as before. If WebGPU does not start, or stops, the game goes back to WebGL by itself. Add `?webgl` to the address to compare, or `?webgpu` to try it on a phone.
+
 Three.js is in `vendor/` under its MIT licence. Models, textures and sounds are generated here, except the riders' bodies, hair and faces (from the VRoid Studio samples HairSample_Male, HairSample_Female, Sakurada_Fumiriya, Sendagaya_Shino and Vita, each marked CC0 in the file, via github.com/madjin/vrm-samples) and what Tuna Canyon uses: the road line is © OpenStreetMap contributors (ODbL, so `src/tuna.js` is too), heights and air photos are from the USGS (public domain) with AWS Terrain Tiles filling gaps, and the scanned asphalt, rock and soil are from Poly Haven (CC0). The title screen credits them.

@@ -1,11 +1,13 @@
 // The look of the detailed riders (assets/<who>.glb, made by tools/bake_rider.py): painted textures, lit in soft steps like
 // a drawing instead of round like plastic. Where the picture's alpha is low, the cloth takes the rider's colour; where it is nothing, there is a hole.
 import * as THREE from 'three';
+import { paint } from './paint.js';
 
 export function anime(m, kit) {
   const cloth = m.name === 'anime', uniforms = { kit: { value: new THREE.Color(kit) }, gold: { value: 0 } }; m.userData.gold = uniforms.gold;   // gold: 0..1, hair that shines
   if (m.map) m.map.anisotropy = 4;
   if (!cloth) { m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -1; }   // eyes and brows, laid over the face
+  if (paint.gpu) return void paint.gpu.anime(m, kit, cloth);
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 kit; uniform float gold;')

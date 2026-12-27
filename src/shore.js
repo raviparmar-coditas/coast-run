@@ -1,5 +1,6 @@
 // What the newer seaside roads have and Coast has not: shallows and surf, palms, flowers, sheep, gulls, and rocks out in the sea.
 import * as THREE from 'three';
+import { paint } from './paint.js';
 import { mulberry, noise, smooth } from './track.js';
 
 const geometry = (pos, idx, extra = {}) => {
@@ -11,6 +12,7 @@ const geometry = (pos, idx, extra = {}) => {
 const LOW = -9, HIGH = 5;                              // the heights the map can hold
 // A map of the sea bed seen from above, drawn once: how high the land is at every point beside the road.
 export function seaBed(renderer, land, size) {
+  if (paint.gpu) return paint.gpu.seaBed(renderer, land, size);
   const box = new THREE.Box3(); for (const m of land) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox); }
   const area = new THREE.Vector4(box.min.x, box.min.z, box.max.x - box.min.x, box.max.z - box.min.z), target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
   const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { area: { value: area } },
@@ -98,12 +100,12 @@ function waterfall(track, ribbon, s, side, time) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       uniform float time; varying vec3 vW; varying float vA; float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float nn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', 'float run = nn(vec2(vA * 16., vW.y * .5 + time * 5.5)) * .6 + nn(vec2(vA * 47., vW.y * 1.3 + time * 8.)) * .4; diffuseColor.a = smoothstep(1., .55, abs(vA) + (nn(vec2(vW.y * .5, 3.)) - .5) * .5) * (.42 + .75 * run); diffuseColor.rgb *= .72 + .5 * run;'); };
-  m.customProgramCacheKey = () => 'waterfall'; const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; return mesh;
+  if (paint.gpu) paint.gpu.falls(m); m.customProgramCacheKey = () => 'waterfall'; const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2; return mesh;
 }
 
 // Places them all. Returns what must happen every frame.
 export function shore({ scene, track, props, extra, scatter, look, leafy, rock, ribbon, courses, dim }) {
-  const time = { value: 0 }, sway = m => { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat gust = position.y * position.y * .0011 * (1. + .6 * sin(time * .7 + instanceMatrix[3].x * .02)); transformed.x += gust * sin(time * 1.7 + instanceMatrix[3].z * .11 + position.z * .4); transformed.z += gust * .7 * sin(time * 1.3 + instanceMatrix[3].x * .13);'); }; m.customProgramCacheKey = () => 'sway'; return m; };
+  const time = { value: 0 }, sway = m => { const was = m.onBeforeCompile; m.onBeforeCompile = (sh, r) => { was.call(m, sh, r); sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat gust = position.y * position.y * .0011 * (1. + .6 * sin(time * .7 + instanceMatrix[3].x * .02)); transformed.x += gust * sin(time * 1.7 + instanceMatrix[3].z * .11 + position.z * .4); transformed.z += gust * .7 * sin(time * 1.3 + instanceMatrix[3].x * .13);'); }; m.customProgramCacheKey = () => 'sway'; if (paint.gpu) paint.gpu.sway(paint.gpu.leaf(m)); return m; };
   if (props.palms) {
     const bark = new THREE.MeshStandardMaterial({ color: 0x8d7a62, vertexColors: true, roughness: 1 }), frond = new THREE.MeshStandardMaterial({ map: frondTexture(), alphaTest: .33, side: THREE.DoubleSide, roughness: .55, envMapIntensity: .7, emissive: 0x0c1c04 }); frond.onBeforeCompile = leafy; sway(frond);
     for (const k of [0, 1]) { const { trunk, fronds } = palm(k); scatter(props.palms.filter(p => p.kind === k), [[trunk, bark], [fronds, frond]], { vary: .25, sink: .15, size: 160 }); }
@@ -126,9 +128,9 @@ export function shore({ scene, track, props, extra, scatter, look, leafy, rock, 
   const wing = [0, 0, .20, 0, 0, -.16, .55, .10, -.02, .55, .10, -.02, 0, 0, -.16, .52, .10, -.16, .55, .10, -.02, .52, .10, -.16, 1.15, .04, -.20], other = []; for (let i = 0; i < wing.length; i += 9) for (const j of [0, 6, 3]) other.push(-wing[i + j], wing[i + j + 1], wing[i + j + 2]);
   const body = [0, .05, .42, -.08, 0, 0, .08, 0, 0, .08, 0, 0, -.08, 0, 0, 0, .03, -.46], shade = []; for (let i = 0; i < 18; i++) shade.push(...(i % 9 === 8 ? [.12, .12, .14] : [1, 1, 1])); for (let i = 0; i < 6; i++) shade.push(1, 1, 1);
   const bird = geometry([...wing, ...other, ...body], null, { color: [3, shade] }), feather = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, vertexColors: true, side: THREE.DoubleSide, roughness: 1, emissive: 0x3a3d42 });
-  feather.onBeforeCompile = sh => { sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat own = instanceMatrix[3].y * 3.1, beat = smoothstep(-.2, .5, sin(time * .8 + float(gl_InstanceID) * 1.7)); transformed.y += abs(position.x) * (.16 + .55 * beat * sin(time * 8.5 + float(gl_InstanceID) * 2.3));'); }; feather.customProgramCacheKey = () => 'gull';
+  feather.onBeforeCompile = sh => { sh.uniforms.time = time; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat own = instanceMatrix[3].y * 3.1, beat = smoothstep(-.2, .5, sin(time * .8 + float(gl_InstanceID) * 1.7)); transformed.y += abs(position.x) * (.16 + .55 * beat * sin(time * 8.5 + float(gl_InstanceID) * 2.3));'); }; feather.customProgramCacheKey = () => 'gull'; if (paint.gpu) paint.gpu.gull(feather);
   const r = mulberry(9), flock = []; for (let s = 90; s < track.length - 60; s += 150) { const side = track.edge(s, -1) === 'rail' ? -1 : 1; if (track.edge(s, side) !== 'rail') continue; const [x, , z] = track.point(s, side * (26 + r() * 30)), y = track.roadY(s) + 6 + r() * 7; for (let i = 0; i < 5; i++) flock.push({ x, y: y + r() * 7, z, R: 11 + r() * 22, a: r() * 6.3, w: (.20 + r() * .14) * (s % 300 ? 1 : -1) }); }
-  const gulls = new THREE.InstancedMesh(bird, feather, flock.length), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1); gulls.frustumCulled = false; scene.add(gulls);
+  const gulls = new THREE.InstancedMesh(bird, feather, flock.length), M = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, 'YXZ'), one = new THREE.Vector3(1, 1, 1); gulls.frustumCulled = false; scene.add(gulls); gulls.userData.moves = true;
   return (t, focus, s = 0) => {
     time.value = t; dim(1 - .60 * inside(s));
     flock.forEach((b, i) => { const a = b.a + t * b.w; P.set(b.x + Math.cos(a) * b.R, b.y + Math.sin(t * .5 + b.a) * 1.2, b.z + Math.sin(a) * b.R); E.set(0, -a + (b.w < 0 ? Math.PI : 0), b.w < 0 ? -.35 : .35); gulls.setMatrixAt(i, M.compose(P, Q.setFromEuler(E), one)); });

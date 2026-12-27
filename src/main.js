@@ -22,6 +22,7 @@ import { makeEffects, flameFor } from './effects.js';
 import { tempo, timer } from './timer.js';
 import { makePicker } from './picker.js';
 import { makeRider } from './rider.js';
+import { paint } from './paint.js';
 import { beats, showAt } from './show.js';
 import { makeAudio } from './audio.js';
 import { makeTouch } from './touch.js';
@@ -29,10 +30,16 @@ import { makeTouch } from './touch.js';
 const $ = id => document.getElementById(id), AUTO = new URLSearchParams(location.search).has('auto');
 const DT = 1 / 120, MPH = 2.237;
 
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
+// WebGPU where a computer has it; ?webgl asks for the older renderer, ?webgpu for the newer one on a phone too.
+const LITE = matchMedia('(hover: none) and (pointer: coarse)').matches;   // phones and tablets: lighter picture
+async function newRenderer() {
+  const ask = new URLSearchParams(location.search), no = ask.has('webgl') || (LITE && !ask.has('webgpu')) || sessionStorage.getItem('coast-run-webgl');
+  if (!no && await navigator.gpu?.requestAdapter().catch(() => null)) try { return (paint.gpu = await (await import('./webgpu.js')).start($('view'))).renderer; } catch (e) { console.warn('WebGPU did not start', e); paint.gpu = null; $('view').replaceWith(Object.assign(document.createElement('canvas'), { id: 'view' })); }
+  return new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
+}
+const renderer = await newRenderer();
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .82;
-const LITE = matchMedia('(hover: none) and (pointer: coarse)').matches;   // phones and tablets: lighter picture
 let ratio = Math.min(devicePixelRatio, 1.5);
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, .1, 6000);
@@ -76,6 +83,7 @@ const musicSwitch = () => { const on = audio.toggleMusic(); store.set('coast-run
 if (store.get('coast-run-music') === false) $('bmusic').textContent = 'Music: off';
 
 // ---------------------------------------------------------------- picture: glow, speed blur, tone
+function webglPicture() {
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: LITE ? 2 : 4 }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .22, .7, 1.1); composer.addPass(bloom);
@@ -89,7 +97,9 @@ const blurPass = new ShaderPass({
       for (int i = 0; i < 8; i++) s += min(texture2D(tDiffuse, u - d * k * (float(i) / 7.)).rgb, vec3(12.));
       gl_FragColor = vec4(s / 8. * (1. - .32 * smoothstep(.45, 1.15, r)), 1.); }`,
 });
-composer.addPass(blurPass); composer.addPass(new OutputPass());
+composer.addPass(blurPass); composer.addPass(new OutputPass()); return { composer, bloom, blurPass };
+}
+const { composer, bloom, blurPass } = paint.gpu ? paint.gpu.picture(renderer, scene, camera) : webglPicture();
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); composer.setPixelRatio(ratio); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix(); blurPass.uniforms.aspect.value = w / h; effects.tall(h * ratio); shift = -1;
@@ -385,7 +395,7 @@ function draw(dt) {
   punch = Math.max(0, punch - dt * 2.6);
   fov = damp(fov, title ? 48 : lerp(60, 82, fast) + (q.nitro > 0 ? 9 : 0) + (tall ? 12 : 0) - punch * 13, punch ? 9 : 4, dt); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   blurPass.uniforms.amount.value = damp(blurPass.uniforms.amount.value, mode === 'ride' ? fast * fast * (.15 + (q.nitro > 0 ? .22 : q.boost > 0 ? .10 : 0)) : 0, 6, dt);
-  smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r, q.s); audio.update(q, mode !== 'ride'); soundtrack(idle);
+  smoke(q, rider, dt); fadeSmoke(dt); effects.update(dt); world.update(clock, r, q.s, camera); audio.update(q, mode !== 'ride'); soundtrack(idle);
 
   $('mph').textContent = Math.round(q.v * MPH); $('time').textContent = clockText(q.time);
   $('score').textContent = Math.round(q.score).toLocaleString(); $('run').textContent = q.slideRun > 1 ? `${Math.round(q.slideRun)} m  +${Math.round(q.slidePts)}` : '';
@@ -447,7 +457,7 @@ requestAnimationFrame(frame);
 
 // For checking the game from outside: jump ahead without waiting for real time.
 Object.defineProperties(game, Object.getOwnPropertyDescriptors({
-  get q() { return q; }, get rivals() { return rivals; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get net() { return net; }, get shared() { return shared; }, get mode() { return mode; }, get rider() { return rider; }, get cars() { return cars; }, get rec() { return rec; }, get cans() { return cans; }, get track() { return track; }, get who() { return who; }, effects, pick, setRoad: goTo, renderer, scene, camera, get ratio() { return ratio; },
+  get q() { return q; }, get rivals() { return rivals; }, bloom, get world() { return world; }, get ghost() { return ghost; }, set ghost(g) { ghost = g; }, get net() { return net; }, get shared() { return shared; }, get mode() { return mode; }, get rider() { return rider; }, get cars() { return cars; }, get rec() { return rec; }, get cans() { return cans; }, get track() { return track; }, get who() { return who; }, effects, pick, setRoad: goTo, renderer, scene, camera, get ratio() { return ratio; },
   showTo(at) { while (since < at) { clock += 1 / 60; draw(1 / 60); } return since; },
   advance(secs) { for (let t = 0; t < secs; t += 1 / 60) { clock += 1 / 60; if (mode !== 'paused') { tick(DT); tick(DT); } if (secs - t < 1.2) { rider.update(q, 1 / 60, clock); if (t > 0) effects.update(1 / 60); } } snap = true; draw(1 / 60); return { s: q.s | 0, mph: q.v * MPH | 0, slide: q.slide, crashes: q.crashes }; },
 }));

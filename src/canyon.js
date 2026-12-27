@@ -1,6 +1,7 @@
 // A road that really exists, drawn: the surveyed hills with their own air photo over them, scanned rock and soil up close,
 // and the bush that covers them. land.js knows the shape, world.js puts the rest together.
 import * as THREE from 'three';
+import { paint } from './paint.js';
 import { mulberry, smooth } from './track.js';
 import { COURSES } from './courses.js';
 import { makeLand, unpack, plants } from './land.js';
@@ -72,11 +73,12 @@ function groundMaterial(kind, land, maps, look, nz) {
       .replace('#include <normal_fragment_maps>', `normal = normalize((viewMatrix * vec4(${far ? 'n0' : 'wN'} + tilt * 2.4, 0.)).xyz);`);
     lit(sh); hazed(sh, look);
   };
-  m.customProgramCacheKey = () => 'canyon' + kind + land.near.x0; return m;
+  m.customProgramCacheKey = () => 'canyon' + kind + land.near.x0; if (paint.gpu) paint.gpu.ground(m, kind, land.near, land.far, maps, nz); return m;
 }
 
 // Anything else that stands by this road: in the shade of a hill it must be dark too
 export function inShade(mat, land, maps) {
+  if (paint.gpu) return paint.gpu.shade(mat, land.near, maps.light);
   const before = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     before?.call(mat, sh, r); sh.uniforms.lightNear = { value: maps.light };
@@ -125,7 +127,7 @@ function hills(scene, track, land, mat, farMat, lite) {
     const m = new THREE.Mesh(tile(land.ground, x, z, size / 32, 32, sunk), mat); m.receiveShadow = m.castShadow = size <= 128; scene.add(m);
   })(near.x0, near.z0, 4096);
   const under = (x, z) => { const m = Math.min(x - near.x0, z - near.z0, near.x0 + W - x, near.z0 + H - z); return m > 100 ? 160 : m > 10 ? 12 : 0; }, step = far.step * 2, n = 50;                    // the far hills duck under the near ones
-  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) scene.add(new THREE.Mesh(tile(land.real, far.x0 + i * n * step, far.z0 + j * n * step, step, n, under), farMat));
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const m = new THREE.Mesh(tile(land.real, far.x0 + i * n * step, far.z0 + j * n * step, step, n, under), farMat); m.receiveShadow = !!paint.gpu; scene.add(m); }
 }
 
 // ---------------------------------------------------------------- the bush
@@ -177,7 +179,7 @@ function scrub(scene, land, maps, look, list, lite) {
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * ground * 9., .42);');
       lit(sh); hazed(sh, look);
     };
-    mat.customProgramCacheKey = () => 'scrub' + land.near.x0;
+    mat.customProgramCacheKey = () => 'scrub' + land.near.x0; if (paint.gpu) paint.gpu.scrub(mat, land.near, maps);
     const cells = new Map(); for (const p of list) if (p.kind === kind) { const k = `${Math.floor(p.x / 80)},${Math.floor(p.z / 80)}`; (cells.get(k) ?? cells.set(k, []).get(k)).push(p); }
     for (const g of cells.values()) {
       const near = new THREE.InstancedMesh(full, mat, g.length), far = new THREE.InstancedMesh(plain, mat, g.length);

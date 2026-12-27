@@ -1,5 +1,6 @@
 // Everything you see except the rider: sky, sea, land, road, plants, signs, cars.
 import * as THREE from 'three';
+import { paint } from './paint.js';
 import { ASPHALT, LANE, RAIL, BANK, mulberry, noise, smooth } from './track.js';
 import { COURSES } from './courses.js';
 import { mountain } from './scenery.js';
@@ -125,7 +126,7 @@ const signTexture = type => canvas(256, 256, (g, w) => {
 // ---------------------------------------------------------------- sky
 
 function makeSky(look) {
-  const m = new THREE.ShaderMaterial({
+  const m = paint.gpu ? paint.gpu.sky(look) : new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, defines: { SKY: look.sky },
     uniforms: { sun: { value: look.sun }, haze: { value: look.haze }, time: { value: 0 }, ...look.sky === 3 && { top: { value: look.top }, mid: { value: look.mid }, glow: { value: look.glow }, dark: { value: look.cloud[0] }, lit: { value: look.cloud[1] }, cover: { value: new THREE.Vector2(...look.cover) }, disc: { value: look.disc } } },
     vertexShader: `varying vec3 v; void main(){ v = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.); gl_Position = p.xyww; }`,
@@ -276,7 +277,7 @@ function landMaterial(noiseTex, id, rockOnly = false) {
         float fade = 1. - smoothstep(9., 75., length(vViewPosition));
         normal = bumped(normal, -vViewPosition, gH * fade * (1. - .6 * vVerge));`);
   };
-  m.customProgramCacheKey = () => 'land' + id + rockOnly;
+  m.customProgramCacheKey = () => 'land' + id + rockOnly; if (paint.gpu) paint.gpu.land(m, noiseTex, SOIL[id], rockOnly);
   return m;
 }
 
@@ -290,14 +291,14 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   const sky = makeSky(look); scene.add(sky);
   const envScene = new THREE.Scene(); const envSky = makeSky(look); envSky.scale.setScalar(50); envScene.add(envSky);
   const ground = new THREE.Mesh(new THREE.CircleGeometry(40, 24).rotateX(-Math.PI / 2).translate(0, -4, 0), new THREE.MeshBasicMaterial({ color: look.ground })); envScene.add(ground);
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(envScene, .02); pm.dispose(); envScene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
-  outer.environment = env.texture; outer.environmentIntensity = look.ambient; outer.fog = new THREE.FogExp2(look.haze, look.fog); renderer.toneMappingExposure = look.exposure;
+  const pm = new (paint.gpu ?? THREE).PMREMGenerator(renderer), env = pm.fromScene(envScene, .02); pm.dispose(); envScene.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); });
+  outer.environment = env.texture; outer.environmentIntensity = look.ambient; outer.fog = new THREE.FogExp2(look.haze, look.fog); renderer.toneMappingExposure = look.exposure; outer.fogNode = paint.gpu && track.real ? paint.gpu.haze(look) : null;
 
   const sun = new THREE.DirectionalLight(look.light, look.power);
   sun.castShadow = true; sun.shadow.mapSize.setScalar(lite ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -46, right: 46, top: 46, bottom: -46, near: 1, far: 420 });
   sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
-  scene.add(sun, sun.target);
+  scene.add(sun, sun.target); const fit = paint.gpu?.shadows(sun);
 
   // land, cut into chunks so what is behind you is skipped
   const land = track.real ? null : landMaterial(nz, track.id), CH = 160;
@@ -323,6 +324,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
         diffuseColor.rgb *= .8 + .4 * texture2D(nz, vMapUv * vec2(.35, .23)).b;`)
       .replace('#include <normal_fragment_maps>', `normal = bumped(normal, -vViewPosition, grit * .012 * (1. - smoothstep(6., 40., length(vViewPosition))));`);
   };
+  if (paint.gpu) paint.gpu.road(roadMat, nz, track.real && { near: track.land.near, maps: extra.maps });
   const roadCols = Array.from({ length: 13 }, (_, i) => -ASPHALT + i * ASPHALT / 6);
   for (let s = 0; s < L; s += CH) {
     const m = new THREE.Mesh(ribbon(track, roadCols, s, Math.min(L, s + CH), 2, (q, d) => track.roadY(q) - .0022 * d * d), roadMat);
@@ -348,13 +350,13 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
         .replace('#include <fog_fragment>', 'gl_FragColor.rgb = mix(gl_FragColor.rgb, air(vP - cameraPosition, sunDir, hazeCol), smoothstep(200., 12000., vFogDepth) * .97);');
     }
   };
-  sea.material.customProgramCacheKey = () => 'sea' + track.real + !!bed;
+  sea.material.customProgramCacheKey = () => 'sea' + track.real + !!bed; if (paint.gpu) paint.gpu.sea(sea.material, seaN, look, bed, track.real);
   scene.add(sea);
 
   // helpers for scattered things, grouped by stretch of road for culling
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4(), V = new THREE.Vector3(), Sc = new THREE.Vector3();
   function scatter(list, parts, { size = 240, sink = 0, cast = true, align = false, vary = 0 } = {}) {
-    const groups = new Map();
+    const groups = new Map(), made = [];
     for (const p of list) { const k = Math.floor(p.s / size); (groups.get(k) ?? groups.set(k, []).get(k)).push(p); }
     const col = new THREE.Color(), r = mulberry(12);
     for (const g of groups.values()) {
@@ -366,8 +368,9 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
         const v = 1 - vary * r(); col.setRGB(v, v, v * (1 - vary * .3 * r()));
         for (const m of meshes) { m.setMatrixAt(i, M); if (vary) m.setColorAt(i, col); }
       });
-      for (const m of meshes) { m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); }
+      for (const m of meshes) { m.castShadow = cast; m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); made.push(m); }
     }
+    return made;
   }
 
   // oaks (from Blender)
@@ -375,6 +378,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   leafMat.onBeforeCompile = sh => {            // light leaf cards by the canopy's shape, not by which side faces you
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace(/float faceDirection = [^;]+;/, 'float faceDirection = 1.0;'));
   };
+  if (paint.gpu) paint.gpu.leaf(leafMat);
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x6d5a48, roughness: 1 });
   const shaded = m => track.real ? inShade(m, track.land, extra.maps) : m; shaded(leafMat); shaded(barkMat);
   const oak = kind => { const parts = []; models.oaks.getObjectByName('oak' + kind).traverse(o => { if (o.isMesh) parts.push([o.geometry, o.material.name === 'leaf' ? leafMat : barkMat]); }); return parts; };
@@ -402,8 +406,16 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   const grassGeo = new THREE.BufferGeometry();
   grassGeo.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3)); grassGeo.setAttribute('color', new THREE.Float32BufferAttribute(gc, 3)); grassGeo.setAttribute('normal', new THREE.Float32BufferAttribute(gn, 3));
   const grassMat = new THREE.MeshStandardMaterial({ color: look.grass ?? (track.id === 'mountain' ? 0x7d9a5c : 0xffffff), vertexColors: true, side: THREE.DoubleSide, roughness: 1, envMapIntensity: .6 });
-  grassMat.onBeforeCompile = leafMat.onBeforeCompile; grassMat.customProgramCacheKey = leafMat.customProgramCacheKey;
+  grassMat.onBeforeCompile = leafMat.onBeforeCompile; grassMat.customProgramCacheKey = leafMat.customProgramCacheKey; if (paint.gpu) paint.gpu.leaf(grassMat);
   scatter(props.grass, [[grassGeo, grassMat]], { size: 90, cast: false, vary: .3 });
+  let thick = null;
+  if (paint.gpu) {                             // room for much more of it: every tuft gets a patch of finer grass, drawn only near you
+    const more = [], g = mulberry(77), mat = paint.gpu.breeze(grassMat.clone(), 95);
+    for (const p of props.grass) for (let i = 0; i < 7; i++) {
+      const s = p.s + (g() - .5) * 2.6, a = Math.abs(p.d), d = Math.max(5.3, a < 7.4 ? Math.min(7.4, a + (g() - .5) * 2.4) : a + (g() - .5) * 3); if (s > 0 && s < L - 1) more.push({ s, d: Math.sign(p.d) * d, yaw: g() * 6.28, scale: .35 + g() * .5 });
+    }
+    thick = scatter(more, [[grassGeo, mat]], { size: 45, cast: false, vary: .4 }); for (const m of thick) m.layers.set(1);
+  }
 
   // guardrail
   const steel = new THREE.MeshStandardMaterial({ color: 0x9a9890, metalness: .75, roughness: .42, side: THREE.DoubleSide }); shaded(steel);
@@ -425,7 +437,7 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
   for (let i = 0; i < tips.length - 1; i++) for (let k = 0; k < 3; k++) for (let j = 0; j < 10; j++) for (const t of [j / 10, (j + 1) / 10]) {
     const a = tips[i][k], b = tips[i + 1][k]; wp.push(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - 3.2 * t * (1 - t), a[2] + (b[2] - a[2]) * t);
   }
-  if (wp.length) scene.add(new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)), new THREE.LineBasicMaterial({ color: 0x1c1a18 })));
+  if (wp.length) scene.add(paint.gpu ? paint.gpu.wires(wp, 0x1c1a18) : new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)), new THREE.LineBasicMaterial({ color: 0x1c1a18 })));
 
   // road signs
   const mats = {}, postGeo = new THREE.BoxGeometry(.09, 2.3, .09).translate(0, 1.0, 0);
@@ -453,16 +465,18 @@ export function buildWorld(outer, renderer, track, props, models, extra, lite = 
 
   const more = track.id === 'mountain' ? mountain({ scene, track, props, extra, scatter, lite }) : look.water ? shore({ scene, track, props, extra, scatter, look, leafy: leafMat.onBeforeCompile, rock: () => landMaterial(nz, track.id, true), ribbon, courses: COURSES[track.id], dim: x => { outer.environmentIntensity = look.ambient * x; } }) : null;
 
-  world.update = (t, focus, s) => {
+  sky.userData.moves = sea.userData.moves = true; const rest = paint.gpu?.still(scene);
+  world.update = (t, focus, s, camera) => {
+    if (paint.gpu) { paint.gpu.now.value = t; rest(focus, outer.environmentIntensity); fit(camera); camera.layers.enable(1); for (const m of thick) m.visible = m.boundingSphere.center.distanceTo(focus) < 95 + m.boundingSphere.radius; }
     more?.(t, focus, s); wild?.update(focus);
-    sky.position.copy(focus); sky.material.uniforms.time.value = t; seaTime.value = t; sea.position.set(focus.x, track.id === 'mountain' ? focus.y - 70 : 0, focus.z);      // on the mountain it is the top of the mist, far below
+    sky.position.copy(focus); if (!paint.gpu) sky.material.uniforms.time.value = t; seaTime.value = t; sea.position.set(focus.x, track.id === 'mountain' ? focus.y - 70 : 0, focus.z);      // on the mountain it is the top of the mist, far below
     const step = 92 / sun.shadow.mapSize.x * 8;                // move the shadow box in whole steps so edges do not crawl
     sun.target.position.set(Math.round(focus.x / step) * step, Math.round(focus.y / step) * step, Math.round(focus.z / step) * step);
     sun.position.copy(sun.target.position).addScaledVector(look.sun, 200);
   };
   world.look = look;
   world.dispose = () => {
-    outer.remove(scene); env.dispose(); bed?.dispose(); sun.dispose();
+    outer.remove(scene); env.dispose(); bed?.dispose(); fit?.off(); sun.dispose();
     scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); for (const m of [o.material ?? []].flat()) { m.map?.dispose(); m.dispose(); } }); nz.dispose(); seaN.dispose();
   };
   return world;
