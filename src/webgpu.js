@@ -1,6 +1,7 @@
 // The picture drawn with WebGPU: the same materials as the WebGL ones beside each thing, written in three.js's shading
 // language, and what only this renderer gets: contact shadows, shadows all the way up the hill, and sunbeams.
 import * as THREE from 'three';
+import { quick } from './quick.js';
 import { WebGPURenderer, RenderPipeline, PMREMGenerator, RenderTarget, MeshBasicNodeMaterial, PhysicalLightingModel } from 'three/webgpu';
 import { Fn, Loop, wgslFn, vec2, vec3, vec4, float, uniform, texture, attribute, uv, mix, smoothstep, step, clamp, pow, exp, max, min, abs, sin, dot, cross, sign, normalize, length, floor, fract, atan, select, dFdx, dFdy,
   positionWorld, positionView, positionLocal, positionGeometry, normalWorldGeometry, normalViewGeometry, normalView, negateOnBackSide, positionViewDirection, cameraPosition, cameraViewMatrix, cameraProjectionMatrix, modelViewMatrix,
@@ -219,7 +220,7 @@ function shadows(sun) {
 }
 
 // ---------------------------------------------------------------- scenery that never moves: three.js would look over every piece again for every layer of the picture
-let light = -1, dimmed = true;                         // how bright the sky's light is; when it changes (in a tunnel) everything is looked over again
+let light = -1, dimmed = true, skip = null;                         // how bright the sky's light is; when it changes (in a tunnel) everything is looked over again
 function still(scene) {
   const small = []; scene.updateMatrixWorld(true);
   scene.traverse(o => { if (!o.isMesh || o.userData.moves) return; o.static = true; o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false; if (o.isInstancedMesh && o.layers.mask === 1) small.push(o); });
@@ -227,10 +228,6 @@ function still(scene) {
     dimmed = bright !== light; light = bright;
     for (const m of small) m.layers.set(m.boundingSphere.center.distanceTo(focus) - m.boundingSphere.radius < 60 ? 0 : 1);      // far plants have no contact shadows worth drawing
   };
-}
-function quick(renderer) {
-  const all = renderer._nodes, look = all.needsRefresh.bind(all);
-  all.needsRefresh = o => { if (!o.object.static || dimmed) return look(o); const m = o.getMonitor(), had = m.hasNode; m.hasNode = false; const is = look(o); m.hasNode = had; return is; };
 }
 
 // ---------------------------------------------------------------- the picture: contact shadows, glow, sunbeams, speed blur
@@ -263,7 +260,7 @@ function picture(renderer, scene, camera) {
         to.subVectors(lamp.position, lamp.target.position).normalize(); const ahead = to.dot(camera.getWorldDirection(sunAt.value)); to.multiplyScalar(5000).add(camera.position).project(camera);
         sunAt.value.set(to.x * .5 + .5, .5 - to.y * .5, 0); beams.value = THREE.MathUtils.smoothstep(ahead, .25, .7) * .3; warm.value.copy(lamp.color);
       }
-      pipe.render();
+      skip.frame(renderer.domElement.width, renderer.domElement.height); pipe.render();
     } }, blurPass: { uniforms: { amount, aspect } },
     bloom: { get enabled() { return on; }, set enabled(v) { on = v; main.contextNode = v ? builtinAOContext(soft.sample(screenUV).r) : null; pipe.outputNode = v ? rich : plain; pipe.needsUpdate = true; }, set strength(v) { glow.strength.value = v; } },
   };
@@ -271,7 +268,7 @@ function picture(renderer, scene, camera) {
 
 // Starts the renderer on this canvas. Throws if the browser cannot do it after all.
 export async function start(canvas) {
-  const renderer = new WebGPURenderer({ canvas, powerPreference: 'high-performance', antialias: false }); await renderer.init(); if (!renderer.backend.isWebGPUBackend) throw Error('no WebGPU here'); quick(renderer);
+  const renderer = new WebGPURenderer({ canvas, powerPreference: 'high-performance', antialias: false }); await renderer.init(); if (!renderer.backend.isWebGPUBackend) throw Error('no WebGPU here'); skip = quick(renderer._nodes, () => dimmed);
   renderer.onDeviceLost = info => { if (info.reason !== 'destroyed') { sessionStorage.setItem('coast-run-webgl', '1'); location.reload(); } };      // the graphics chip gave up: start again with the old picture
   Object.defineProperty(renderer, 'compile', { value: () => {} });                     // it prepares each material when it first draws it
   return { renderer, now, sky, land, ground, road, sea, seaBed, shade, haze, leaf, sway, breeze, gull, falls, scrub, anime, dots, wires, still, shadows, picture, PMREMGenerator };
