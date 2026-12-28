@@ -1,5 +1,5 @@
 // The booster: a tank you fill by riding well or by picking up blue canisters, and burn for speed.
-// Only you have one. How hard it pushes is P.nitro in physics.js.
+// Only people have one, not the computer rivals. How hard it pushes is P.nitro in physics.js.
 import { clamp } from './track.js';
 import { COURSES, courseId } from './courses.js';
 

@@ -73,7 +73,11 @@ test('everyone sees your jumps and stunts, at the height you are', () => {
 });
 test('three seconds without network: back in the same race', () => { const R = play({ people: 3, seed: 5, drop: { who: 1, at: 30, secs: 3 } }); check('dropout', R); assert.ok(R.devices[1].log.includes('back')); assert.ok(!R.devices[0].log.includes('left')); });
 test('gone for good: the others race on', () => { const R = play({ people: 3, seed: 6, drop: { who: 2, at: 25, secs: 999 } }); const a = R.devices[0]; assert.ok(a.board.at(-1).left); assert.ok(a.log.includes('left')); assert.ok(R.devices[2].log.filter(k => k === 'lost').length >= 1); });
-test('one canister never goes to two people', () => { const R = play({ people: 6, seed: 7, kicks: false }); check('cans, 6', R); assert.ok(count(R, 'can').reduce((a, b) => a + b) <= 6); assert.ok(count(R, 'can').reduce((a, b) => a + b) > 0); });
+test('every canister is there for everybody: whoever rides over one gets it, also behind others', () => {
+  const R = play({ people: 6, seed: 7, kicks: false }), got = count(R, 'can'), took = R.devices.map(D => D.net.cans.flatMap((c, i) => c.taken ? [i] : [])); check('cans, 6', R);
+  assert.deepEqual(got, count(R, 'grab'), 'nobody is refused'); assert.deepEqual(took.map(l => l.length), got, 'and only your own are gone');
+  assert.ok(took.some((a, n) => took.some((b, k) => n < k && a.some(i => b.includes(i)))), `nobody shared one: ${JSON.stringify(took)}`);
+});
 
 for (const [road, whos] of [['coast', ['bones', 'riko']], ['mountain', ['kage', 'spark', 'volt', 'kage']], ['island', ['ren', 'volt', 'riko']]]) test(`${road}: weapons over an uneven network`, () => {
   const R = play({ people: whos.length, seed: 3, delay: .04, jitter: .02, road, whos }); check(`${road}, ${whos.length} people`, R);

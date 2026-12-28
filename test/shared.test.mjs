@@ -45,7 +45,13 @@ test('four hits floor a computer rival, credited to you', () => {
   for (let k = 0, now = 11; k < 4; k++, now += 1.3) { g.step(now); g.state('ann', at({ s: r.s, d: r.d - 1.2, v: r.v }), now, now); const hit = g.strike('ann', r.id, 1, now, now); assert.equal(hit.length, 1, `hit ${k}`); assert.equal(r.enemy.id, 'ann'); seen.push(...g.step(now + .05)); }
   assert.deepEqual(of(seen, 'down'), [{ t: 'down', by: 'ann', id: r.id }]);
 });
-test('one canister, one owner', () => { const g = side(20, { s: 290, d: -1.9 }); g.state('ann', at({ s: 290, d: -1.9 }), 20.05, 20.05); assert.deepEqual(g.grab('ann', 0), [{ t: 'can', i: 0, by: 'ann' }]); assert.deepEqual(g.grab('bob', 0), []); assert.deepEqual(g.grab('bob', 4), [], 'too far away'); assert.deepEqual(g.grab('bob', 99), []); });
+test('everybody gets every canister, once', () => {
+  const g = side(20, { s: 290, d: -1.9 }); assert.deepEqual(g.grab('ann', 0), [], 'too far away');
+  g.state('ann', at({ s: 290, d: -1.9 }), 20.05, 20.05); assert.deepEqual(g.grab('ann', 0), [{ t: 'can', i: 0, by: 'ann' }]); assert.deepEqual(g.grab('ann', 0), [], 'one each');
+  assert.deepEqual(g.grid('ann').taken, [0]); assert.deepEqual(g.grid('bob').taken, [], 'still there for bob after a dropout');
+  assert.deepEqual(g.grab('bob', 0), [{ t: 'can', i: 0, by: 'bob' }]); assert.deepEqual(g.grab('bob', 0), []); assert.deepEqual(g.grid('bob').taken, [0]);
+  for (const bad of ['0', 'length', 99, -1, .5, NaN, null, undefined, {}]) assert.deepEqual(g.grab('ann', bad), [], String(bad));
+});
 test('silence: faded after a second, back if they return, out after ten', () => {
   const g = side(); g.step(21.5); assert.ok(g.humans[0].away); g.state('ann', at(), 22, 22); assert.ok(!g.humans[0].away);
   let news = []; for (let n = 22; n < 33; n += .25) { g.state('bob', at({ s: 210 }), n, n); news.push(...g.step(n)); } assert.deepEqual(of(news, 'left'), [{ t: 'left', id: 'ann' }]); assert.ok(!g.snapshot().r.some(x => x[0] === 'ann')); assert.equal(g.board().at(-1).id, 'ann');

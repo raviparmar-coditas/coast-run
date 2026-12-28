@@ -31,7 +31,7 @@ Tucking is fastest but turns worst, so stand up or slide for the marked bends.
 - **Super attack:** six landed hits or blocks fill the orange bar. Then your next swing with anyone near takes your weapon all the way round and floors everybody within about six metres; computer rivals come back for revenge. It cannot be blocked, only jumped. A fall does not lose it, and only people have it.
 - **Blocking:** a rival's weapon flashes just before it lands. Swing then and you throw it back: no harm to you, they stagger for a moment, and your next hits hurt half as much again. Or simply steer away.
 - **Weapons:** Riko has a baseball bat, Spark a staff, Kage twin blades, Volt a shock hammer, Bones a scythe and Ren a katana. They differ in looks and sound only: all are equally strong.
-- **Booster:** the tank holds three boosts and starts with one. Blue canisters on the road give a whole one; knockdowns, close passes, slides and hits each fill part of one. A crash ends a boost, and rivals have none.
+- **Booster:** the tank holds three boosts and starts with one. Blue canisters on the road give a whole one, and in a friends' race each is there for everybody: taking it removes it for you only; knockdowns, close passes, slides and hits each fill part of one. A crash ends a boost, and rivals have none.
 - **Combos:** slides, close passes, overtakes, hits and knockdowns each add points to a pot and one to the multiplier (up to ×8). It pays out when you stop linking tricks for 4.5 seconds. A crash loses it.
 - **Ghost:** your fastest finished run is saved in the browser and rides with you next time.
 

@@ -24,7 +24,7 @@ export function makeShared({ players, track, seed, goAt, level }) {
   level = levelId(level);
   const rand = mulberry(seed), order = [...Array(RIDERS).keys()].map(i => [rand(), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const spot = i => ({ s: track.start + Math.floor(order[i] / 3) * 5, d: -.4 + order[i] % 3 * 1.8 });
-  const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, who: p.who, ...spot(i), seen: goAt, at: goAt, kicked: -9, rest: 0, run: 0, power: 0, hitAt: -9 }));
+  const humans = players.map((p, i) => Object.assign(newRide(track), { id: p.id, name: p.name, kit: p.kit, who: p.who, ...spot(i), seen: goAt, at: goAt, kicked: -9, rest: 0, run: 0, power: 0, hitAt: -9, cans: new Set() }));
   for (const h of humans) h.raw = { ...h };
   const kits = [...Array(RIDERS).keys()].filter(k => !players.some(p => p.kit === k));
   const rivals = makeRivals(track, rand, level).map(r => [rand(), r]).sort((a, b) => a[0] - b[0]).slice(0, RIDERS - players.length)
@@ -59,7 +59,7 @@ export function makeShared({ players, track, seed, goAt, level }) {
     humans, rivals, cars, cans, goAt,
     // What a device needs to set the race up, or to find its way back into it.
     grid: id => ({ t: 'grid', goAt, road: track.id, level, riders: all.map(a => ({ id: a.id, name: a.name, kit: a.kit, who: a.who, ai: !!a.ai, s: a.s, d: a.d, finished: a.finished, time: a.time, left: !!a.left })),
-      cars: cars.map(c => ({ ...c })), at: t, taken: cans.flatMap((c, i) => c.taken ? [i] : []), you: person(id) && t > goAt ? pack(person(id).raw) : null }),
+      cars: cars.map(c => ({ ...c })), at: t, taken: [...person(id)?.cans ?? []], you: person(id) && t > goAt ? pack(person(id).raw) : null }),
 
     step(now) {
       const news = [];
@@ -115,10 +115,11 @@ export function makeShared({ players, track, seed, goAt, level }) {
       return [{ t: 'block', a: by, b: id }];
     },
 
+    // Every canister is there for everybody: taking one removes it for you only.
     grab(id, i) {
-      const h = person(id), c = cans[i];
-      if (!h || h.left || h.finished || !c || c.taken || Math.abs(c.s - h.s) > B.long + 8) return [];
-      c.taken = true; return [{ t: 'can', i, by: id }];
+      const h = person(id), c = Number.isInteger(i) && cans[i];
+      if (!h || h.left || h.finished || !c || h.cans.has(i) || Math.abs(c.s - h.s) > B.long + 8) return [];
+      h.cans.add(i); return [{ t: 'can', i, by: id }];
     },
 
     finish(id, time, now) {

@@ -131,7 +131,7 @@ export function makeNet({ url, track: roads, on, now = () => performance.now() /
         q.downs++; if (q.finished) continue;
         trick(q, F.down); const e = { type: 'down', name: view(m.id)?.name ?? 'Rider', pts: F.down }; earn(q, e); events.push(e);
       } else if (m.t === 'can') {
-        if (net.cans[m.i]) net.cans[m.i].taken = true; if (m.by === me) { fill(q, 1); events.push({ type: 'can' }); }
+        if (m.by === me && net.cans[m.i]) { net.cans[m.i].taken = true; fill(q, 1); events.push({ type: 'can' }); }      // the others' are still on the road for you
       } else if (m.t === 'fin') { const v = view(m.id); if (v) { v.finished = true; v.time = m.time; } events.push({ type: 'home', id: m.id, time: m.time, name: v?.name }); }
       else if (m.t === 'left') { const v = view(m.id); net.views = net.views.filter(x => x !== v); events.push(m.id === me ? { type: 'out' } : { type: 'left', id: m.id, name: v?.name }); }
     }
